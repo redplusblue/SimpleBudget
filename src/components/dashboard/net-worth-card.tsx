@@ -15,6 +15,7 @@ import {
   DEFAULT_NET_WORTH_RANGE,
   NET_WORTH_RANGES,
   type NetWorthRange,
+  type NetWorthScope,
   type NetWorthSummary,
 } from "@/lib/finance/networth";
 import { cn } from "@/lib/utils";
@@ -62,17 +63,20 @@ function baselineLabel(s: NetWorthSummary): string {
 /** Net worth hero: animated total, 30 day change, range-switchable area chart and an assets-vs-liabilities bar. */
 export function NetWorthCard({ summary }: { summary: NetWorthSummary }) {
   const [range, setRange] = useState<NetWorthRange>(DEFAULT_NET_WORTH_RANGE);
-  const animated = useCountUp(summary.totalCents);
+  const [scope, setScope] = useState<NetWorthScope>("all");
 
   const series = useQuery({
-    queryKey: ["networth", range],
-    queryFn: () => fetchJson<NetWorthSummary>(`/api/networth?range=${range}`),
+    queryKey: ["networth", range, scope],
+    queryFn: () => fetchJson<NetWorthSummary>(`/api/networth?range=${range}&scope=${scope}`),
     // The dashboard payload already carries the default range, so there's nothing to fetch until the user changes it.
-    initialData: range === DEFAULT_NET_WORTH_RANGE ? summary : undefined,
+    initialData: range === DEFAULT_NET_WORTH_RANGE && scope === "all" ? summary : undefined,
     placeholderData: (prev) => prev,
     staleTime: 60_000,
   });
 
+  // The headline follows the chosen accounts; the assets/liabilities bar below stays on everything.
+  const headline = scope === "history" && series.data ? series.data : summary;
+  const animated = useCountUp(headline.totalCents);
   const gross = summary.assetsCents + summary.liabilitiesCents;
   const assetShare = gross === 0 ? 0 : (summary.assetsCents / gross) * 100;
   const days = NET_WORTH_RANGES[range];
@@ -87,7 +91,7 @@ export function NetWorthCard({ summary }: { summary: NetWorthSummary }) {
               Net worth
             </h2>
             <Money cents={animated} className="hero-number block" />
-            <ChangeChip cents={summary.changeCents} ratio={summary.changePct} label={baselineLabel(summary)} />
+            <ChangeChip cents={headline.changeCents} ratio={headline.changePct} label={baselineLabel(headline)} />
           </div>
           <ToggleGroup
             type="single"
@@ -104,6 +108,22 @@ export function NetWorthCard({ summary }: { summary: NetWorthSummary }) {
           </ToggleGroup>
         </div>
 
+        <ToggleGroup
+          type="single"
+          variant="outline"
+          value={scope}
+          onValueChange={(v) => v && setScope(v as NetWorthScope)}
+          aria-label="Net worth accounts"
+          className="w-full sm:w-auto"
+        >
+          <ToggleGroupItem value="all" className="h-9 flex-1 px-3 text-xs sm:flex-none md:h-8">
+            All accounts
+          </ToggleGroupItem>
+          <ToggleGroupItem value="history" className="h-9 flex-1 px-3 text-xs sm:flex-none md:h-8">
+            Longer history
+          </ToggleGroupItem>
+        </ToggleGroup>
+
         <BalanceChart
           points={series.data?.series}
           loading={series.isPending}
@@ -112,6 +132,18 @@ export function NetWorthCard({ summary }: { summary: NetWorthSummary }) {
           tickFormat={days !== null && days <= 180 ? "MMM d" : "MMM yy"}
           height={220}
         />
+        {scope === "history" && series.data && (
+          <p className="text-xs text-muted-foreground" data-testid="history-note">
+            Linked bank and card accounts only
+            {series.data.leftOutCount > 0
+              ? ` (${series.data.leftOutCount} manual or investment ${series.data.leftOutCount === 1 ? "account is" : "accounts are"} left out, since transactions can't explain their balances)`
+              : ""}
+            .{" "}
+            {series.data.estimatedBefore
+              ? `Before ${format(parseISO(series.data.estimatedBefore), "MMM d")}, balances are estimated by working back from today's balance through your transactions.`
+              : ""}
+          </p>
+        )}
         {summary.converted.length > 0 && (
           <p className="text-xs text-muted-foreground" data-testid="fx-note">
             Includes accounts in {summary.converted.map((c) => c.currency).join(", ")}, converted to dollars at{" "}
