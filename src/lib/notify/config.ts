@@ -12,6 +12,7 @@ const K = {
   token: "notify:token",
   largeCents: "notify:large_cents",
   onLarge: "notify:on_large",
+  largeDeposits: "notify:large_deposits",
   onFailure: "notify:on_failure",
   details: "notify:details",
 } as const;
@@ -31,6 +32,8 @@ export interface NotifyConfig {
   hasToken: boolean;
   largeCents: number;
   onLarge: boolean;
+  /** Whether large deposits (money in, e.g. a direct deposit) count as large transactions. Purchases always do. */
+  largeDeposits: boolean;
   onFailure: boolean;
   /** Include the payee and account in large-transaction messages. */
   details: boolean;
@@ -63,6 +66,7 @@ export function getNotifyConfig(db: DbLike): NotifyConfig {
     hasToken: getSetting(db, K.token) !== undefined,
     largeCents: Number(getSetting(db, K.largeCents)) || DEFAULT_LARGE_CENTS,
     onLarge: flag(db, K.onLarge, true),
+    largeDeposits: flag(db, K.largeDeposits, true),
     onFailure: flag(db, K.onFailure, true),
     details: flag(db, K.details, false),
   };
@@ -91,6 +95,7 @@ export const notifyPatchSchema = z
     token: z.string().trim().min(1).max(500).nullable(),
     largeCents: z.number().int().min(1_00, "Choose at least $1").max(100_000_000_00),
     onLarge: z.boolean(),
+    largeDeposits: z.boolean(),
     onFailure: z.boolean(),
     details: z.boolean(),
   })
@@ -117,6 +122,7 @@ export function updateNotifyConfig(db: DbLike, input: unknown): NotifyConfig {
     const bool = (key: string, v: boolean | undefined) => v !== undefined && setSetting(tx, key, v ? "1" : "0");
     bool(K.enabled, patch.enabled);
     bool(K.onLarge, patch.onLarge);
+    bool(K.largeDeposits, patch.largeDeposits);
     bool(K.onFailure, patch.onFailure);
     bool(K.details, patch.details);
     if (patch.kind !== undefined) setSetting(tx, K.kind, patch.kind);

@@ -64,6 +64,8 @@ export function buildSyncNotifications(
           eq(transactions.isTransfer, false),
           eq(transactions.isExcluded, false),
           sql`abs(${transactions.amountCents}) >= ${cfg.largeCents}`,
+          // Deposits (a paycheck, say) are routine for many people: they can be left out of the alerts.
+          ...(cfg.largeDeposits ? [] : [sql`${transactions.amountCents} < 0`]),
         ),
       )
       .orderBy(sql`abs(${transactions.amountCents}) desc`)

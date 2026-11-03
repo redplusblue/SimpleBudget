@@ -42,6 +42,7 @@ describe("configuration", () => {
       kind: "ntfy",
       largeCents: 50_000,
       onLarge: true,
+      largeDeposits: true,
       onFailure: true,
       details: false,
     });
@@ -177,6 +178,21 @@ describe("what a sync announces", () => {
     expect(buildSyncNotifications(c.db, { status: "ok", errors: [], newIds: [c.small] }, NOW, TZ)).toEqual([]); // the big one wasn't new
     updateNotifyConfig(c.db, { onLarge: false });
     expect(buildSyncNotifications(c.db, { status: "ok", errors: [], newIds: [c.big] }, NOW, TZ)).toEqual([]);
+  });
+
+  it("can leave large deposits out while still announcing large purchases", () => {
+    const db = freshDb();
+    addAccount(db, "A");
+    const deposit = addTxn(db, "A", { posted: NOW, amountCents: 300_000, description: "PAYROLL" }).id;
+    const purchase = addTxn(db, "A", { posted: NOW, amountCents: -60_000, description: "BIG" }).id;
+    on(db);
+    const run = () =>
+      buildSyncNotifications(db, { status: "ok", errors: [], newIds: [deposit, purchase] }, NOW, TZ).map(
+        (n) => n.title,
+      );
+    expect(run()).toEqual(["Large deposit", "Large purchase"]);
+    updateNotifyConfig(db, { largeDeposits: false });
+    expect(run()).toEqual(["Large purchase"]);
   });
 
   it("caps individual messages and summarizes the rest", () => {

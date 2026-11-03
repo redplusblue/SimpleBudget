@@ -32,6 +32,7 @@ export function NotifyPanel() {
   const [token, setToken] = useState("");
   const [large, setLarge] = useState("500");
   const [onLarge, setOnLarge] = useState(true);
+  const [largeDeposits, setLargeDeposits] = useState(true);
   const [onFailure, setOnFailure] = useState(true);
   const [details, setDetails] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -42,6 +43,7 @@ export function NotifyPanel() {
     setKind(cfg.kind);
     setLarge(centsToDecimalString(cfg.largeCents).replace(/\.00$/, ""));
     setOnLarge(cfg.onLarge);
+    setLargeDeposits(cfg.largeDeposits);
     setOnFailure(cfg.onFailure);
     setDetails(cfg.details);
   }, [cfg]);
@@ -56,7 +58,7 @@ export function NotifyPanel() {
       }
       return fetchJson(
         "/api/settings/notifications",
-        jsonBody("PUT", { enabled, kind, largeCents, onLarge, onFailure, details, ...extra }),
+        jsonBody("PUT", { enabled, kind, largeCents, onLarge, largeDeposits, onFailure, details, ...extra }),
       );
     },
     onSuccess: () => {
@@ -216,6 +218,18 @@ export function NotifyPanel() {
                 onChange={(e) => setLarge(e.target.value)}
                 className="-mt-1.5 h-9 w-24 text-right"
               />
+            </div>
+            <div className="flex items-start gap-3 pl-7">
+              <Checkbox
+                id="n-deposits"
+                checked={largeDeposits}
+                onCheckedChange={(v) => setLargeDeposits(v === true)}
+                disabled={!onLarge}
+                className="mt-0.5"
+              />
+              <Label htmlFor="n-deposits" className="font-normal">
+                Include large deposits (such as a direct deposit); turn off to hear about purchases only
+              </Label>
             </div>
             <div className="flex items-start gap-3">
               <Checkbox
