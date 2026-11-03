@@ -5,6 +5,7 @@ import { CheckCircle2, FileUp, Loader2 } from "lucide-react";
 import Link from "next/link";
 import { useMemo, useState } from "react";
 import { Money } from "@/components/money";
+import { StatementExtract } from "./statement-extract";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -89,8 +90,12 @@ export function ImportWizard() {
     resetOutcome();
     if (!file) return;
     if (file.size > MAX_IMPORT_CHARS) return setError("That file is too large (10 MB at most).");
-    const text = await file.text();
-    setFileName(file.name);
+    loadCsv(await file.text(), file.name);
+  }
+
+  function loadCsv(text: string, name: string) {
+    resetOutcome();
+    setFileName(name);
     setCsv(text);
     const guess = guessMapping(parseCsv(text)[0] ?? []);
     setMapping(guess.mapping);
@@ -139,6 +144,7 @@ export function ImportWizard() {
 
   return (
     <div className="space-y-4">
+      <StatementExtract onUse={loadCsv} />
       <Card>
         <CardHeader>
           <CardTitle>1. Choose a file</CardTitle>
