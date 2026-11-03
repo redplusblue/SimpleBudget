@@ -101,6 +101,12 @@ Fields: description, payee, amount, account, direction. First matching rule wins
 
 ### AI (`src/lib/llm/`): see [`AI.md`](AI.md). OpenAI-compatible chat completions only.
 
+### Insights you can hide
+`insight_suppressions` holds deleted ("dismiss": one exact insight id) and muted ("mute": that kind of finding for that subject, any month) insights; `getInsights` filters them out, so every consumer (page, dashboard teaser, AI facts) agrees. Keys are built in `src/lib/insights/suppress.ts`.
+
+### Net worth history
+`getNetWorthSummary(..., scope)`: `all` uses recorded balance snapshots (they only start when the app first synced). `history` covers linked bank/card accounts and works the past out from transactions (`reconstructBalances` in `src/lib/finance/networth.ts`): end-of-day balance = anchor balance minus everything posted after that day, anchored on the first snapshot or, if none, the live balance. Estimated, not recorded.
+
 ### Import/export, backup, notify
 `import/` parses CSV (Actual's export or any CSV), plans matches/inserts, commits (see [`MIGRATING-FROM-ACTUAL.md`](MIGRATING-FROM-ACTUAL.md)). `export/` writes CSV and SQLite copies. `backup/` runs nightly `VACUUM INTO` copies (newest 14 kept). `notify/` sends ntfy/webhook alerts after a sync.
 

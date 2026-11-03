@@ -46,10 +46,13 @@ Handlers are thin: logic and zod validation are in `src/lib/...`; read the match
 | POST | `/api/import/commit` | Imports the file as previewed. Safe to repeat: rows already present are matched, not added again. |
 | POST | `/api/import/preview` | What importing this file would do (nothing is written). |
 | GET | `/api/insights` | Every deterministic insight for the current month, most important first. Works with AI switched off. |
+| GET | `/api/insights/suppressions` | Insights you deleted or muted: `{ suppressions: [{ key, mode, title, createdAt }] }`. |
+| POST | `/api/insights/suppressions` | `{ id, mode: "dismiss" \| "mute", title? }`: delete one insight, or stop flagging its kind. Idempotent. |
+| DELETE | `/api/insights/suppressions?key=` | Restore one. |
 | POST | `/api/insights/ask` | "Ask about your spending": answers from aggregates plus read-only lookup tools. |
 | GET | `/api/insights/summary` | The saved monthly summary, if any (and whether AI is on at all). |
 | POST | `/api/insights/summary` | Generates a fresh summary and streams it as newline-delimited JSON: {"type":"text","text":"..."} pieces, then {"type":"done","createdAt":...} or {"type":"error","message":"..."}. / |
-| GET | `/api/networth` | Net worth summary plus the daily series for `?range=1M|3M|6M|1Y|ALL`. |
+| GET | `/api/networth` | Net worth summary plus the daily series for `?range=1M|3M|6M|1Y|ALL` and `?scope=all` (default) or `history` (linked bank/card accounts only, with the past estimated from transactions; response carries `estimatedBefore` and `leftOutCount`). |
 | GET | `/api/recurring` | Detected subscriptions and regular bills, with their next expected dates and monthly cost. |
 | GET | `/api/rules` | All rules in priority order. |
 | POST | `/api/rules` | Create a rule `{ name, conditions[], actions{}, enabled }`. |
@@ -71,6 +74,7 @@ Handlers are thin: logic and zod validation are in `src/lib/...`; read the match
 | GET / POST | `/api/automations/destinations` | Destinations (ntfy, webhook, Discord). Responses carry name, kind and host only; the address and token are write-only. |
 | PATCH / DELETE | `/api/automations/destinations/[id]` | Update (address/token write-only) / delete (409 while an automation uses it). |
 | POST | `/api/automations/destinations/[id]/test` | Sends a fixed test message. |
+| POST | `/api/ai/history-extract` | `{ text, year? }` reads pasted statement text into `{ rows, dropped, truncated, csv }` for review; writes nothing (the rows then go through `/api/import/preview` and `/commit`). The pasted text is sent to the AI provider. 422 when nothing is found. |
 | POST | `/api/ai/search` | `{ text }` turns a plain-English question into transaction filters `{ filters, params, dropped }` (only the question and category/tag names are sent). 422 when it can't be understood. |
 | GET / POST | `/api/ai/insights` | `GET ?limit=` saved cards (pinned first, dismissed hidden). `POST { lens?, model?, count?, web? }` generates a batch (`web` adds public-data benchmarks, only while web research is on) from computed facts (no facts = no model call; budget-checked). |
 | PATCH | `/api/ai/insights/[id]` | `{ pinned?, dismissed? }`. |
@@ -91,7 +95,7 @@ Handlers are thin: logic and zod validation are in `src/lib/...`; read the match
 | GET | `/api/settings/currency` | The non-dollar currencies your accounts use, and the rate saved for each. |
 | PUT | `/api/settings/currency` | `{ rates: { EUR: 1.0856 } }`: 1 unit of the currency in US dollars. |
 | GET | `/api/settings/notifications` | Notification settings. The address and token are write-only: responses only say whether they exist (and the host). |
-| PUT | `/api/settings/notifications` | Update alert settings: `{ enabled?, kind?, url? , token?, largeCents?, onLarge?, onFailure?, details? }` (url/token: string saves, null removes). |
+| PUT | `/api/settings/notifications` | Update alert settings: `{ enabled?, kind?, url? , token?, largeCents?, onLarge?, largeDeposits?, onFailure?, details? }` (url/token: string saves, null removes). |
 | POST | `/api/settings/notifications/test` | Sends a harmless test message to the saved destination. |
 | POST | `/api/setup/complete` | Finishes the setup wizard. |
 | POST | `/api/setup/password` | First-run only: public, but refuses once a password exists. |

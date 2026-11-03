@@ -51,7 +51,7 @@ Remember that with a hosted server (OpenRouter and the model vendor behind it) t
 ## Choosing models
 Three layers (Settings → AI):
 1. **The model list** ("Models you allow"): a JSON array of `{ "id", "label"?, "inputPerMTok"?, "outputPerMTok"? }` (or plain strings). All models share the one server address and key. Empty = just the "Default model".
-2. **A default model per feature** (`rules`, `chat`, `insights`, `trace`, `automations`, `search`, `web`); unset falls back to the default model.
+2. **A default model per feature** (`rules`, `chat`, `insights`, `trace`, `automations`, `search`, `web`, `history`); unset falls back to the default model.
 3. **A per-request choice**: buttons with a model dropdown (Monthly summary, Ask) preselect the feature default; changing it affects only that request. The server rejects any model not in the list (400).
 
 ## Costs and the monthly budget
@@ -114,6 +114,9 @@ Off by default and invisible until you turn it on in Settings → AI ("Allow web
 - **Sources:** links come only from the provider's `url_citation` annotations, only `https:`, with `rel="noopener noreferrer nofollow"`. Insight cards show them as "Source: <title> (<domain>)"; chat answers get a plain-text "Sources:" line. Links in the model's own text are never used.
 - Topics per lens: Cash flow (average savings rate, emergency fund), Goals (median retirement balance by age), Spending (average household spending by category), Accounts (average credit utilization).
 
+## Add history from a statement
+Settings → Import shows **Add history from a statement (AI)** when AI is on. Paste the text of a statement (for an account you don't link, or an older period); the "history" default model lists the transactions it contains (date, payee, signed amount). **Only the pasted text is sent**, and only when you press the button. You then see every row and can remove any before it goes to the ordinary importer, whose preview shows what would be added and what matches existing transactions; nothing is written until you confirm there, and re-running is safe (matched rows are not duplicated). Rows with bad dates or amounts are dropped, not guessed. Counts toward the monthly budget (feature "history").
+
 ## Plain-English transaction search
 On Transactions, when AI is on, the sparkles toggle next to the search box lets you type something like "coffee over $5 since March". Only that question, today's date and the **names** of your categories and tags go to the model (the "search" default model; no picker); no transactions, accounts or notes. The reply is validated (unknown category or tag names are dropped and reported, dollars become cents) and applied as ordinary filters, so you can see and edit exactly what was understood. Identical questions are answered from a small in-memory per-day cache.
 
@@ -125,6 +128,7 @@ On Transactions, when AI is on, the sparkles toggle next to the search box lets 
 | `src/lib/llm/config.ts` | settings (`ai:*`), encrypted key, validation, `modelFor` / `isAllowedModel` |
 | `src/lib/llm/models.ts` | client-safe: `AiFeature`s, model-list schema and parser |
 | `src/lib/finance/trace.ts`, `src/lib/ai/trace-model.ts`, `src/lib/ai/trace-explain.ts` | the computed trace, its model-safe form, Explain with AI |
+| `src/lib/ai/history-extract.ts`, `src/lib/ai/history-csv.ts` | statement text to reviewable rows (Settings -> Import) |
 | `src/lib/ai/web-research.ts`, `src/lib/ai/nl-search.ts` | web benchmarks (generic questions, cached) and plain-English search |
 | `src/lib/automations/` | destinations, store and validation (`types.ts`), `run.ts` (build, send, record), `fire.ts` (after-sync, scheduled and manual triggers), `scheduler.ts` (cron timers) |
 | `src/lib/ai/` | assistant: `facts.ts`, `lenses.ts`, `memory.ts`, `propose-tools.ts`, `insight-cards.ts`, `assistant.ts` (chat engine); rule suggestions: `rule-suggestions.ts` (the job), `tag-suggestions.ts`, `rule-target.ts` (extend-or-new, previews), `proposals.ts` (store, accept, accept-all), `rule-runner.ts` / `rule-settings.ts` (schedule) |

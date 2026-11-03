@@ -53,6 +53,9 @@ Take a backup first (Settings → About). Migrations only move forward; to roll 
 ## Monitoring and logs
 JSON logs on stdout (pino) with secrets redacted: `docker compose logs`. `LOG_LEVEL=debug` for more. Sync history: Settings → Sync. Database size and backups: Settings → About.
 
+## Alerts: large transactions
+Settings → Alerts can tell you about large transactions (default $500+). **Include large deposits** (on by default) controls whether money coming in, such as a direct deposit, counts; turn it off to hear about purchases only.
+
 ## Automations and Discord
 - Scheduled automations run inside the server process, so they need it to be running at that time. **Missed runs are not caught up**: if the server was off at 09:00 on Sunday, that run simply doesn't happen. Times use the server's `TZ`.
 - Transaction, target and balance automations are checked after each sync. A slow or failing destination never delays or fails a sync; failures show in the automation's History as a plain reason.

@@ -244,6 +244,13 @@
 
 `AGENTS.md` (fast path for agents), `CLAUDE.md` (points to it) and `docs/` (architecture, API table, development, operations, AI, Actual migration) were written so that a new agent can continue without the original conversation. Keep them current: when you change behaviour, update the doc that describes it in the same commit.
 
+## Insight hiding, deposit alerts, longer net worth history
+
+- **Two ways to delete an insight.** "Delete this insight" hides that exact id (e.g. one month's category swing); "Stop flagging this" hides the kind for the same subject in every month (`category-up:12`), or the whole kind for one-off events (large transactions, duplicates, income changes), whose ids are new every time. Both are listed under "Hidden insights" with Restore, and a toast offers Undo. Rules match whole `:`-separated segments so `category-up:12` never hides category 120.
+- **Large-deposit alerts are a separate switch** (`notify:large_deposits`, default on so nothing changes silently). Purchases are always covered by the large-transaction alert.
+- **Net worth history is an estimate, so it is a separate view, not a replacement.** Recorded snapshots only reach back to the first sync, while transactions go back a year. Working backward from today's balance through posted transactions gives each linked bank/card account's past. Manual accounts and investments can't be reconstructed (their balances move for reasons transactions don't show), and mixing them in would draw a fake jump on the day the app started recording, so "Longer history" counts linked accounts only and says how many are left out. Pending rows are ignored. If transaction history is incomplete the estimate drifts; real snapshots take over from their first date.
+- **Statement import by AI keeps a human in the loop.** The model only reads text you paste and proposes rows; you remove any, and the existing importer previews and de-duplicates before anything is saved. No new write path. Reading statements is its own feature ("history") so its cost shows separately.
+
 ## Display currency (toggle in the top bar)
 
 - **Display only.** Stored amounts stay US dollars (integer cents). `Money` and the chart formatters convert on screen through `useFormatMoney`; an amount passed with a non-dollar `currency` is an account's own currency and is not converted. Server-side text (AI, alerts, exports) stays in dollars. Spending analytics are therefore unchanged.
