@@ -202,6 +202,18 @@ export const insightsCache = sqliteTable("insights_cache", {
   createdAt: integer("created_at").notNull().default(nowSeconds),
 });
 
+/**
+ * Insights the user deleted. `key` is either one exact insight id ("dismiss": just this finding) or a pattern
+ * ("mute": every future finding of that kind, e.g. `category-up:12` for one category). See lib/insights/suppress.ts.
+ */
+export const insightSuppressions = sqliteTable("insight_suppressions", {
+  key: text("key").primaryKey(),
+  mode: text("mode", { enum: ["dismiss", "mute"] }).notNull(),
+  /** The title it had when hidden, so the "hidden" list is readable. */
+  title: text("title").notNull().default(""),
+  createdAt: integer("created_at").notNull().default(nowSeconds),
+});
+
 /** Positions inside an investment account, as reported by SimpleFIN when the institution provides them. */
 export const holdings = sqliteTable(
   "holdings",

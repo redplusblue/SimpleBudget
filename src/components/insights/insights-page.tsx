@@ -7,9 +7,11 @@ import { AiPanel } from "@/components/ai/ai-panel";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fetchJson } from "@/lib/fetch-json";
+import type { SuppressionView } from "@/lib/insights/suppress";
 import type { InsightsPayload } from "@/lib/insights/types";
 import { InsightCard } from "./insight-card";
 import { INSIGHTS_KEY } from "./keys";
+import { SUPPRESSIONS_KEY, useSuppressInsight } from "./use-suppress";
 
 export function InsightsPage() {
   const query = useQuery({
@@ -59,6 +61,40 @@ export function InsightsPage() {
           ))}
         </ul>
       )}
+      <HiddenInsights />
     </div>
+  );
+}
+
+/** What you've deleted or muted, with a way back. Hidden when there's nothing. */
+function HiddenInsights() {
+  const { restore } = useSuppressInsight();
+  const { data } = useQuery({
+    queryKey: SUPPRESSIONS_KEY,
+    queryFn: () => fetchJson<{ suppressions: SuppressionView[] }>("/api/insights/suppressions"),
+  });
+  const list = data?.suppressions ?? [];
+  if (list.length === 0) return null;
+  return (
+    <details className="rounded-2xl border border-border p-4 text-sm" data-testid="hidden-insights">
+      <summary className="cursor-pointer font-medium">Hidden insights ({list.length})</summary>
+      <ul className="mt-3 divide-y divide-border/60">
+        {list.map((s) => (
+          <li key={s.key} className="flex items-center justify-between gap-3 py-2">
+            <span className="min-w-0">
+              <span data-sensitive className="block truncate">
+                {s.title || s.key}
+              </span>
+              <span className="text-xs text-muted-foreground">
+                {s.mode === "mute" ? "Won't be flagged again" : "Deleted"}
+              </span>
+            </span>
+            <Button variant="outline" size="sm" onClick={() => restore.mutate(s.key)} disabled={restore.isPending}>
+              Restore
+            </Button>
+          </li>
+        ))}
+      </ul>
+    </details>
   );
 }

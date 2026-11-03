@@ -3,11 +3,12 @@ import { currentMonth } from "@/lib/finance/dates";
 import type { RecurringReport } from "@/lib/finance/recurring-types";
 import { createContext } from "./data";
 import { GENERATORS } from "./generators";
+import { withoutSuppressed } from "./suppress";
 import { sortInsights, type Insight, type InsightsPayload } from "./types";
 
 /**
  * Every deterministic insight for `month` (default: this month), most important first.
- * A generator that throws is skipped, so one bad query can never take the page down.
+ * Insights the user deleted or muted are left out. A generator that throws is skipped, so one bad query can never take the page down.
  */
 export function getInsights(
   db: DbLike,
@@ -24,5 +25,5 @@ export function getInsights(
       onError(e);
     }
   }
-  return { month, generatedAt: opts.now, insights: sortInsights(insights) };
+  return { month, generatedAt: opts.now, insights: sortInsights(withoutSuppressed(db, insights)) };
 }
