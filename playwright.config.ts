@@ -42,7 +42,7 @@ export default defineConfig({
     ...(["desktop", "mobile"] as const).map((name) => ({
       name,
       testIgnore:
-        /(fresh|big|screenshots|targets|insights|ai|splits|manual|import|reconcile|polish|console|phase12|trace|automations)\.spec\.ts/,
+        /(fresh|big|screenshots|targets|insights|ai|splits|manual|import|reconcile|polish|console|phase12|trace|automations|clarity)\.spec\.ts/,
       use: {
         ...viewports[name],
         baseURL: `http://127.0.0.1:${SEEDED_PORT}`,
@@ -59,7 +59,7 @@ export default defineConfig({
     {
       name: "targets",
       testMatch:
-        /(targets|insights|ai|splits|manual|import|reconcile|polish|console|phase12|trace|automations)\.spec\.ts/,
+        /(targets|insights|ai|splits|manual|import|reconcile|polish|console|phase12|trace|automations|clarity)\.spec\.ts/,
       use: { ...viewports.desktop, baseURL: `http://127.0.0.1:${TARGETS_PORT}` },
     },
     // Brand-new install, used only by the setup wizard spec.

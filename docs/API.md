@@ -27,6 +27,7 @@ Handlers are thin: logic and zod validation are in `src/lib/...`; read the match
 | POST | `/api/categories` | `{ name, color, icon?, groupName?, isIncome?, flow? }` (`flow`: `transfer` / `sent` / null, see "Counts as") creates a category (names are unique, case-insensitive). |
 | DELETE | `/api/categories/[id]` | Delete; its transactions become uncategorized and rules stop referencing it. |
 | PATCH | `/api/categories/[id]` | Rename, recolor, set icon/group, mark income, set `flow`, archive/restore. |
+| GET | `/api/pulse` | "Where it's going": the last 30 days (spending vs usual, sent to people, moved to your own accounts, income), runway, categories up/down with the merchant behind each, and out-of-pattern charges. |
 | GET | `/api/categorize` | Auto-categorize page: settings, last run, vendors waiting for a model, the review list and the vendor map. |
 | PUT | `/api/categorize/settings` | `{ schedule?: "weekly"\|"manual", modelA?, modelB?, maxVendorsPerRun? }`; both models must be in the model list and different. |
 | POST | `/api/categorize/run` | Runs auto-categorize now (two models, budget-checked). 409 with `needs_models` / `disabled` / `budget` / `busy`. Returns the run summary. |

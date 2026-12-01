@@ -1,4 +1,4 @@
-# Clarity plan: what counts, automatic categories, where the money goes
+# Clarity plan (done, 2026-12-01): what counts, automatic categories, where the money goes
 
 Owner feedback (2026-12-01): big transactions are transfers but count as spending, so the numbers are hard to read;
 tagging by hand defeats the point; wants to see where spending is up, what breaks the usual pattern, and how long the

@@ -90,6 +90,9 @@ applies rules then the vendor map to new rows, pairs transfers, then calls `noti
 ### Finance (`src/lib/finance/`)
 `spending.ts` (dashboard month numbers, category breakdown) and `spending-report.ts` (the Spending page; one pass over a year of expense rows) are the two aggregators; `networth.ts`, `accounts-overview.ts`, `recurring.ts` (subscription/bill detection: ≥3 charges, cadence weekly/biweekly/monthly/yearly, amounts ±10%), `forecast.ts`, `targets.ts`, `goals.ts`, `year.ts`, `reconcile.ts`, `manual.ts`, `splits.ts`, `holdings.ts`, `currency.ts`. Types shared with the browser live in `*-types.ts` (client-safe).
 
+### Where it's going (`src/lib/finance/pulse.ts`)
+One read of ~13 months of expense rows (split parts counted by part), then TypeScript: the last 30 days against the median of the six 30-day windows before (total and per category, with the merchant that moved most), the sent/moved-out/income buckets from `sql.ts`, runway (checking/savings/cash accounts not hidden or closed, names like HSA/IRA/401k excluded, minus card debt; burn = spending + sent per day over 30 and 90 days; income over 90 days) and out-of-pattern charges (a charge ≥ 3x and ≥ $40 over a merchant's median with 4+ earlier charges, a first-time merchant above your 90th-percentile charge and $100, a merchant visited ≥ 2x and 4+ more times than usual).
+
 ### Rules (`src/lib/rules/`)
 Fields: description, payee, amount, account, direction. First matching rule wins per field; tags add. Fill-empty by default (overwrite is opt-in). Run on new imports and on demand with a dry-run preview.
 
@@ -133,6 +136,8 @@ Single user, argon2id password, iron-session cookie (`SameSite=Lax`, `Secure` wh
 | Targets | `components/targets/` | `targets.ts` | `targets.spec`, `targets.test` |
 | Insights | `components/insights/` | `insights/` | `insights.spec`, `insights.test` |
 | AI | `components/ai/`, `settings/ai` | `llm/` | `ai.spec`, `llm.test` |
+| Where it's going (`/pulse`) | `components/pulse/` | `finance/pulse.ts` | `clarity.spec`, `pulse.test` |
+| Auto-categorize, vendor map | `components/categorize/` | `finance/vendor-map.ts`, `ai/auto-categorize*.ts`, `ai/vendor-review.ts` | `clarity.spec`, `auto-categorize.test` |
 | Forecast, goals, year | `components/forecast|goals|year/` | `forecast.ts`, `goals.ts`, `year.ts` | `phase12.spec`, matching unit tests |
 | Currency, alerts | `components/currency|notify/` | `currency.ts`, `notify/` | `phase12.spec`, `currency.test`, `notify.test` |
 | Import/export | `components/import/`, `settings/data` | `import/`, `export/` | `import.spec`, `import-*.test`, `export.test` |

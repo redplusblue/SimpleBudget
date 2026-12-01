@@ -278,3 +278,11 @@
 - **Learning from history** (80% of a vendor's categorized rows in one category) makes the owner's past work the first answer and the models' examples; a vendor the owner set on the map itself is never relearned over.
 - **Weekly, not after every sync** (owner's choice): new rows of known vendors are filled at sync for free; only unknown vendors wait for the weekly model run.
 - **"Is this mine?" without sending account names:** the server compares payees with the first word of the owner's institution names and manual account names and only tells the model "name matches one of the person's own banks".
+
+## "Where it's going" (`/pulse`)
+
+- **Usual = the median of the six 30-day windows before**, not the mean: one $11k check or a holiday month shouldn't make every later month look cheap. Rolling 30-day windows instead of calendar months so the page means the same thing on the 2nd and the 28th.
+- **Runway counts spending plus money sent to people** (both leave for good) and not money moved to your own savings or brokerage (that's saving; liquid cash already includes HYSAs). Income uses 90 days because paychecks are lumpy; the pace uses 30 days ("spending like this"), with the 90-day pace shown next to it.
+- **Liquid cash** = checking, savings and cash accounts not hidden or closed, minus credit card debt. Names containing HSA/FSA/IRA/401k/403b/529 are left out even when typed cash (an HSA is often added as a manual "cash" account). Accounts typed "Other" are not guessed at; the page says to set their type.
+- **Out of pattern** is three simple, explainable tests (median/MAD per merchant, first-time-and-large, much more often), each with a sentence saying why, rather than a model. Robust statistics so a single earlier outlier doesn't hide the next one.
+- Server text (anomaly titles) is in dollars like alerts and AI text, and marked `data-sensitive` so privacy mode blurs it.

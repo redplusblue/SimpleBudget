@@ -69,6 +69,7 @@ describe("middleware", () => {
     "/api/ai/rule-suggestions/plan",
     "/api/ai/rule-suggestions/run",
     "/api/categorize",
+    "/api/pulse",
     "/api/categorize/settings",
     "/api/categorize/run",
     "/api/categorize/vendors",

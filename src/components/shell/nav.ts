@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   TrendingUp,
   Wand2,
+  Compass,
   type LucideIcon,
 } from "lucide-react";
 
@@ -23,6 +24,7 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/spending", label: "Spending", icon: PieChart },
+  { href: "/pulse", label: "Where it's going", icon: Compass },
   { href: "/accounts", label: "Accounts", icon: CreditCard },
   { href: "/transactions", label: "Transactions", icon: ReceiptText },
   { href: "/insights", label: "Insights", icon: Lightbulb },
@@ -44,7 +46,9 @@ export const MOBILE_TABS: NavItem[] = [
 ];
 
 export const MORE_ITEMS: NavItem[] = NAV_ITEMS.filter((i) =>
-  ["/assistant", "/insights", "/forecast", "/goals", "/year", "/categorize", "/rules", "/settings"].includes(i.href),
+  ["/pulse", "/assistant", "/insights", "/forecast", "/goals", "/year", "/categorize", "/rules", "/settings"].includes(
+    i.href,
+  ),
 );
 
 export function isActive(pathname: string, href: string): boolean {
