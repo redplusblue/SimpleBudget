@@ -3,12 +3,15 @@ import {
   CreditCard,
   Flag,
   Lightbulb,
+  Sparkles,
   PieChart,
   ReceiptText,
   Settings,
   SlidersHorizontal,
   LayoutDashboard,
   TrendingUp,
+  Wand2,
+  Compass,
   type LucideIcon,
 } from "lucide-react";
 
@@ -21,12 +24,15 @@ export interface NavItem {
 export const NAV_ITEMS: NavItem[] = [
   { href: "/", label: "Dashboard", icon: LayoutDashboard },
   { href: "/spending", label: "Spending", icon: PieChart },
+  { href: "/pulse", label: "Where it's going", icon: Compass },
   { href: "/accounts", label: "Accounts", icon: CreditCard },
   { href: "/transactions", label: "Transactions", icon: ReceiptText },
   { href: "/insights", label: "Insights", icon: Lightbulb },
+  { href: "/assistant", label: "Assistant", icon: Sparkles },
   { href: "/forecast", label: "Forecast", icon: TrendingUp },
   { href: "/goals", label: "Goals", icon: Flag },
   { href: "/year", label: "Year in review", icon: CalendarRange },
+  { href: "/categorize", label: "Auto-categorize", icon: Wand2 },
   { href: "/rules", label: "Rules", icon: SlidersHorizontal },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -40,7 +46,9 @@ export const MOBILE_TABS: NavItem[] = [
 ];
 
 export const MORE_ITEMS: NavItem[] = NAV_ITEMS.filter((i) =>
-  ["/insights", "/forecast", "/goals", "/year", "/rules", "/settings"].includes(i.href),
+  ["/pulse", "/assistant", "/insights", "/forecast", "/goals", "/year", "/categorize", "/rules", "/settings"].includes(
+    i.href,
+  ),
 );
 
 export function isActive(pathname: string, href: string): boolean {

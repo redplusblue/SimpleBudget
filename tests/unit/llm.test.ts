@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { insightsCache, settings, syncRuns } from "@/db/schema";
+import { aiRuns, insightsCache, settings, syncRuns } from "@/db/schema";
 import { addConnection } from "@/lib/connections";
 import { zonedDayStart } from "@/lib/finance/dates";
 import { createOpenAiCompatibleClient } from "@/lib/llm/openai-compatible";
@@ -8,6 +8,7 @@ import { AiConfigError, getAiConfig, getApiKey, updateAiConfig } from "@/lib/llm
 import { buildAiContext } from "@/lib/llm/context";
 import { getLlm, withDevLogging } from "@/lib/llm";
 import { answerQuestion, generateSummary, getCachedSummary } from "@/lib/llm/narrative";
+import { trackRuns } from "@/lib/llm/runs";
 import { createToolRunner } from "@/lib/llm/tools";
 import type { GenerateRequest, LlmClient } from "@/lib/llm/types";
 import { addAccount, addTxn, categoryId, freshDb } from "../helpers/db";
@@ -444,5 +445,170 @@ describe("OpenAI-compatible servers without tool support", () => {
     expect(JSON.parse(fetchMock.mock.calls[0][1].body).tools).toHaveLength(1);
     expect(JSON.parse(fetchMock.mock.calls[1][1].body).tools).toBeUndefined();
     expect(fetchMock.mock.calls[1][0]).toBe("http://openwebui:3000/api/chat/completions");
+  });
+});
+
+describe("usage", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  const sse = (events: unknown[]) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const e of events)
+            c.enqueue(new TextEncoder().encode(`data: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`));
+          c.close();
+        },
+      }),
+      { status: 200 },
+    );
+  const text = (content: string) => ({ choices: [{ delta: { content }, finish_reason: "stop" }] });
+  const usageChunk = {
+    choices: [],
+    usage: { prompt_tokens: 120, completion_tokens: 30, cost: 0.00042, prompt_tokens_details: { cached_tokens: 100 } },
+  };
+  const client = () => createOpenAiCompatibleClient({ model: "m", baseUrl: "http://x/v1" });
+
+  it("reports usage once per round, with cost in micro-dollars", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(sse([text("hi"), usageChunk, "[DONE]"]));
+    vi.stubGlobal("fetch", fetchMock);
+    const seen: unknown[] = [];
+    await client().generate({ system: "s", user: "u", onUsage: (u) => seen.push(u) });
+    expect(seen).toEqual([{ promptTokens: 120, completionTokens: 30, cachedTokens: 100, costMicros: 420 }]);
+    expect(JSON.parse(fetchMock.mock.calls[0][1].body).stream_options).toEqual({ include_usage: true });
+  });
+
+  it("reports each round of a tool-using answer", async () => {
+    const toolRound = {
+      choices: [
+        {
+          delta: { tool_calls: [{ index: 0, id: "c1", function: { name: "t", arguments: "{}" } }] },
+          finish_reason: "tool_calls",
+        },
+      ],
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi
+        .fn()
+        .mockResolvedValueOnce(sse([toolRound, usageChunk, "[DONE]"]))
+        .mockResolvedValueOnce(sse([text("done"), usageChunk, "[DONE]"])),
+    );
+    const onUsage = vi.fn();
+    const out = await client().generate({ system: "s", user: "u", tools: [], runTool: () => "ok", onUsage });
+    expect(out).toBe("done");
+    expect(onUsage).toHaveBeenCalledTimes(2);
+  });
+
+  it("stays quiet when the server sends no usage", async () => {
+    vi.stubGlobal("fetch", vi.fn().mockResolvedValue(sse([text("hi"), "[DONE]"])));
+    const onUsage = vi.fn();
+    expect(await client().generate({ system: "s", user: "u", onUsage })).toBe("hi");
+    expect(onUsage).not.toHaveBeenCalled();
+  });
+
+  it("retries without stream_options when the server rejects it", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('{"error":"unknown parameter stream_options"}', { status: 400 }))
+      .mockResolvedValueOnce(sse([text("ok"), "[DONE]"]));
+    vi.stubGlobal("fetch", fetchMock);
+    expect(await client().generate({ system: "s", user: "u" })).toBe("ok");
+    expect(JSON.parse(fetchMock.mock.calls[1][1].body).stream_options).toBeUndefined();
+  });
+});
+
+describe("tracked runs", () => {
+  it("summary and ask still work through trackRuns and leave ai_runs rows", async () => {
+    const { db } = dataset();
+    const meta = { feature: "chat", model: "m", trigger: "manual" } as const;
+    const tracked = trackRuns(db, fakeLlm("hello").client, meta, () => NOW);
+    const env = { db, llm: tracked, model: "m", includeBalances: false, now: NOW, timeZone: TZ };
+    expect((await generateSummary(env)).text).toBe("hello");
+    expect(await answerQuestion(env, "How much did I spend?")).toBe("hello");
+    expect(db.select().from(aiRuns).all()).toHaveLength(2);
+  });
+});
+
+describe("extra body and citations", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const sse = (events: unknown[]) =>
+    new Response(
+      new ReadableStream({
+        start(c) {
+          for (const e of events)
+            c.enqueue(new TextEncoder().encode(`data: ${typeof e === "string" ? e : JSON.stringify(e)}\n\n`));
+          c.close();
+        },
+      }),
+      { status: 200 },
+    );
+  const client = () => createOpenAiCompatibleClient({ model: "m", baseUrl: "http://x/v1" });
+
+  it("merges extraBody but never lets it override the model or messages", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(sse([{ choices: [{ delta: { content: "ok" }, finish_reason: "stop" }] }, "[DONE]"]));
+    vi.stubGlobal("fetch", fetchMock);
+    await client().generate({
+      system: "s",
+      user: "u",
+      extraBody: { plugins: [{ id: "web", max_results: 5 }], model: "evil", messages: [] },
+    });
+    const body = JSON.parse(fetchMock.mock.calls[0][1].body);
+    expect(body.plugins).toEqual([{ id: "web", max_results: 5 }]);
+    expect(body.model).toBe("m");
+    expect(body.messages).toHaveLength(2);
+  });
+
+  it("reports url_citation annotations from deltas and from a full message, ignoring the rest", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(
+        sse([
+          {
+            choices: [
+              {
+                delta: {
+                  content: "x",
+                  annotations: [
+                    { type: "url_citation", url_citation: { url: "https://a.example/p", title: "A page" } },
+                    { type: "file_path", url: "https://ignored.example" },
+                    { type: "url_citation", url: "https://flat.example/q" },
+                    { type: "url_citation", url_citation: {} },
+                  ],
+                },
+              },
+            ],
+          },
+          {
+            choices: [
+              {
+                message: { annotations: [{ type: "url_citation", url_citation: { url: "https://m.example" } }] },
+                finish_reason: "stop",
+              },
+            ],
+          },
+          "[DONE]",
+        ]),
+      ),
+    );
+    const seen: unknown[] = [];
+    await client().generate({ system: "s", user: "u", onAnnotations: (c) => seen.push(...c) });
+    expect(seen).toEqual([
+      { url: "https://a.example/p", title: "A page" },
+      { url: "https://flat.example/q" },
+      { url: "https://m.example" },
+    ]);
+  });
+
+  it("stays quiet without annotations", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(sse([{ choices: [{ delta: { content: "hi" }, finish_reason: "stop" }] }, "[DONE]"])),
+    );
+    const onAnnotations = vi.fn();
+    expect(await client().generate({ system: "s", user: "u", onAnnotations })).toBe("hi");
+    expect(onAnnotations).not.toHaveBeenCalled();
   });
 });

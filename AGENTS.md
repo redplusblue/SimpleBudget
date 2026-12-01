@@ -17,6 +17,7 @@ pnpm dev                          # needs APP_SECRET (>= 32 chars) in the enviro
 pnpm lint && pnpm typecheck && pnpm test   # must pass before every commit (unit tests: Vitest)
 pnpm build && pnpm test:e2e       # Playwright; runs against a PRODUCTION build, so rebuild after changing src/
 pnpm db:seed-fake --setup         # demo database: ~10k fake transactions, password "password1234"
+                                  # add --scenarios for the showcase data (transfers, family, anomalies, vendor map)
 pnpm ai:categorize                # manual, paid: LLM categorizes uncategorized payees (preview first; docs/AI.md)
 pnpm ai:export / pnpm mcp         # free: markdown snapshot for a chat LLM / read-only MCP server
 pnpm db:generate                  # drizzle-kit: new migration after editing src/db/schema.ts
@@ -24,7 +25,7 @@ pnpm db:generate                  # drizzle-kit: new migration after editing src
 
 ## Rules that matter (the non-obvious ones)
 - **Money is integer cents.** Format only through `<Money>` (`src/components/money.tsx`) or `formatCents` (`src/lib/finance/cents.ts`). SimpleFIN sign convention: negative = money out (credit cards have negative balances).
-- **Spending/income definitions live in one place:** `expenseCondition`, `incomeCondition`, `effectiveDateSql` in `src/lib/finance/sql.ts`. Never re-derive them. Transfers and excluded rows never count.
+- **Spending/income definitions live in one place:** `expenseCondition`, `incomeCondition`, `sentCondition`, `movedOutCondition`, `effectiveDateSql` in `src/lib/finance/sql.ts`. Never re-derive them. Transfers, excluded rows, categories that count as transfers or money sent to people (`categories.flow`) and investment-account activity never count as spending.
 - **A split transaction has no category of its own**; its parts (`transaction_splits`) carry them. Anything that groups by category must count the parts (`src/lib/finance/split-lines.ts`, `noSplitsSql`).
 - **`transactions.merchant_key` is maintained by SQLite triggers** that call a custom `payee_key()` function registered in `openSqlite()`. Any new connection that writes `transactions` must come from `openSqlite()` (the bare `sqlite3` CLI cannot).
 - **Time zones:** the server `TZ` decides which local day/month a transaction belongs to. Use the helpers in `src/lib/finance/dates.ts`; pending rows use `transacted_at ?? imported_at`.
@@ -49,11 +50,16 @@ Small, verbose commits (what changed *and why*), one concern each; end the messa
 | add a table/column | edit `src/db/schema.ts`, `pnpm db:generate`, commit the SQL in `drizzle/` |
 | add an insight | `src/lib/insights/generators.ts` (+ allow-list in `src/lib/llm/context.ts` if the AI may see it) |
 | touch AI | `src/lib/llm/` (tools in `tools.ts`, shared reports in `analysis.ts`), `src/lib/mcp/`, `docs/AI.md` |
+| change automations (triggers, actions, destinations, scheduler) | `src/lib/automations/`, `src/components/automations/`, `docs/AI.md` |
+| change the assistant (chat, lenses, facts, memory, proposals) | `src/lib/ai/` (`assistant.ts`, `lenses.ts`, `facts.ts`, `propose-tools.ts`), `src/components/assistant/` |
 | import/export | `src/lib/import/`, `src/lib/export/` |
+| change what counts as spending / transfers / sent to people | `src/lib/finance/sql.ts`, `categories.flow`, `DECISIONS.md` ("What counts as spending") |
+| change auto-categorize or the vendor map | `src/lib/finance/vendor-map.ts`, `src/lib/ai/auto-categorize*.ts`, `docs/AI.md` |
+| change "Where it's going" (runway, anomalies) | `src/lib/finance/pulse.ts`, `src/components/pulse/` |
 
 ## Status and known gaps
-- Done: Phases 1-12 of `PLAN.md`. Test suites: ~700 unit tests, ~150 e2e tests.
+- Done: Phases 1-12 of `PLAN.md`. Since then: delete/mute insights, large-deposit alert switch, "Longer history" net worth view (estimated from transactions), AI statement import (see `DECISIONS.md`). Clarity plan (`docs/plans/clarity.md`, done): categories that count as transfers / money sent to people, investment-account activity out of spending, the vendor map + two-model auto-categorize (`/categorize`), and "Where it's going" (`/pulse`: money flow, runway, categories up/down, out-of-pattern charges). AI enhancement plan (`docs/plans/ai`): Phases 0-5 done (model list, per-feature models, `ai_runs` cost tracking, monthly budget; AI rule suggestions with accept/dismiss, schedule and tag rules; the Assistant page with lenses, insight cards, saved chats, memory and proposals; Trace history with an optional Explain with AI; automations to Discord/ntfy/webhook; optional web benchmarks, off by default; plain-English transaction search). Test suites: ~920 unit tests, ~165 e2e tests.
 - Lighthouse mobile (demo data): Dashboard 85-88, Accounts ~92, Insights ~83, Spending ~79, **Transactions ~66** (first rows render client-side; fixing needs time-zone-safe day headers for SSR).
-- Multi-currency conversion covers balances and net worth only; spending analytics assume one currency (`DECISIONS.md`, Phase 12).
+- Multi-currency conversion of *accounts* covers balances and net worth only; spending analytics assume one currency (`DECISIONS.md`, Phase 12). A separate display-currency toggle (top bar, daily rates) re-draws every amount in another currency without changing stored data.
 - One known e2e flake under full-suite load: `taxonomy.spec.ts` "reordering with the move buttons persists" (mobile). It passes alone.
 - Actual's envelope budgets and category groups are not imported (not in its transaction CSV).

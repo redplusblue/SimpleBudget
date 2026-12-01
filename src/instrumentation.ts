@@ -7,5 +7,13 @@ export async function register() {
     startScheduler();
     const { startBackupScheduler } = await import("./lib/backup/scheduler");
     startBackupScheduler();
+    const { startRuleSuggestScheduler } = await import("./lib/ai/rule-runner");
+    startRuleSuggestScheduler();
+    const { startAutoCategorizeScheduler } = await import("./lib/ai/auto-categorize-runner");
+    startAutoCategorizeScheduler();
+    const { startExchangeRateScheduler } = await import("./lib/finance/exchange-scheduler");
+    startExchangeRateScheduler();
+    const { rescheduleAutomations } = await import("./lib/automations/scheduler");
+    rescheduleAutomations();
   }
 }

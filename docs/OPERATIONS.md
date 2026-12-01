@@ -36,7 +36,7 @@ Prefer a private network (Tailscale/WireGuard) over exposing it publicly. There 
 
 ## Backups and restore
 - Automatic: nightly 03:30 (and once ~1 min after boot if the newest is over 24 h old) → `backups/simplebudget-YYYYMMDD-HHMMSS.sqlite`, newest 14 kept.
-- Manual: **Settings → About → Back up now**; download via **Settings → Export** (`GET /api/export/backup`); CSV of transactions via `GET /api/export/transactions`.
+- Manual: **Settings → About → Back up now**; download via **Settings → Export** (`GET /api/export/backup`); transactions as txt/csv/tsv/json via `GET /api/export/transactions?format=txt`.
 - Copy `data/backups/` off the machine (they contain your encrypted bank connection and the password hash; treat as secrets).
 - **Restore:** `docker compose down`; replace `data/simplebudget.db` with the backup file (delete `simplebudget.db-wal` and `-shm`); `chown 10001:10001`; `docker compose up -d`. The same `APP_SECRET` is required to read the stored secrets.
 
@@ -52,6 +52,15 @@ Take a backup first (Settings → About). Migrations only move forward; to roll 
 
 ## Monitoring and logs
 JSON logs on stdout (pino) with secrets redacted: `docker compose logs`. `LOG_LEVEL=debug` for more. Sync history: Settings → Sync. Database size and backups: Settings → About.
+
+## Alerts: large transactions
+Settings → Alerts can tell you about large transactions (default $500+). **Include large deposits** (on by default) controls whether money coming in, such as a direct deposit, counts; turn it off to hear about purchases only.
+
+## Automations and Discord
+- Scheduled automations run inside the server process, so they need it to be running at that time. **Missed runs are not caught up**: if the server was off at 09:00 on Sunday, that run simply doesn't happen. Times use the server's `TZ`.
+- Transaction, target and balance automations are checked after each sync. A slow or failing destination never delays or fails a sync; failures show in the automation's History as a plain reason.
+- **Discord:** in your server, Server Settings → Integrations → Webhooks → New Webhook → Copy URL, then paste it into Settings → Automations → Add destination (or Settings → Alerts). The address is the credential: anyone with it can post to that channel, so don't share it.
+- Each automation keeps its newest 50 runs.
 
 ## Troubleshooting
 | Symptom | Fix |

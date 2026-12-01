@@ -1,6 +1,12 @@
 import { NextResponse } from "next/server";
 import { ZodError } from "zod";
 import { AiConfigError } from "@/lib/llm/config";
+import { AutomationError } from "@/lib/automations/store";
+import { DestinationError } from "@/lib/automations/destinations";
+import { AssistantError } from "@/lib/ai/assistant";
+import { MemoryError } from "@/lib/ai/memory";
+import { ProposalError } from "@/lib/ai/proposals";
+import { ModelListError } from "@/lib/llm/models";
 import { LlmError } from "@/lib/llm/types";
 import { ManualError } from "@/lib/finance/manual";
 import { NotifyConfigError } from "@/lib/notify/config";
@@ -12,6 +18,7 @@ import { TargetError } from "@/lib/finance/targets";
 import { TaxonomyError } from "@/lib/finance/taxonomy-admin";
 import { UpdateError } from "@/lib/finance/transactions-update";
 import { RuleError } from "@/lib/rules/store";
+import { VendorError } from "@/lib/ai/vendor-review";
 
 const STATUS = { not_found: 404, invalid: 400, conflict: 409 } as const;
 
@@ -35,10 +42,17 @@ export function errorResponse(e: unknown): NextResponse {
     e instanceof ManualError ||
     e instanceof SplitError ||
     e instanceof AiConfigError ||
+    e instanceof ModelListError ||
+    e instanceof ProposalError ||
+    e instanceof MemoryError ||
+    e instanceof AssistantError ||
+    e instanceof DestinationError ||
+    e instanceof AutomationError ||
     e instanceof TaxonomyError ||
     e instanceof TargetError ||
     e instanceof RuleError ||
-    e instanceof UpdateError
+    e instanceof UpdateError ||
+    e instanceof VendorError
   ) {
     return NextResponse.json({ error: e.code, message: e.message }, { status: STATUS[e.code] });
   }

@@ -4,6 +4,8 @@ A self-hosted personal finance dashboard for one person. It pulls your balances 
 [SimpleFIN Bridge](https://beta-bridge.simplefin.org), stores everything in a single SQLite file on your own server, and
 gives you a fast, mobile-friendly place to see where your money goes.
 
+## [Live Demo](https://redplusblue.github.io/SimpleBudget)
+
 ![Dashboard on desktop](docs/screenshots/dashboard-1440.png)
 
 <p>
@@ -114,6 +116,7 @@ pnpm install
 cp .env.example .env.local   # or just: export APP_SECRET=$(openssl rand -hex 32)
 pnpm dev                     # http://localhost:3000
 pnpm db:seed-fake --setup    # a demo database with ~10,000 fake transactions (password: password1234)
+                             # add --scenarios to also see transfers, money sent to family and auto-categorize at work
 
 pnpm lint && pnpm typecheck && pnpm test   # checks and unit tests
 pnpm build && pnpm test:e2e                # Playwright end-to-end tests (needs a production build)

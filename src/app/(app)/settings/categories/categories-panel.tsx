@@ -190,6 +190,11 @@ export function CategoriesPanel() {
                         Income
                       </Badge>
                     )}
+                    {r.flow && (
+                      <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
+                        {r.flow === "transfer" ? "Transfer · not spending" : "Sent to people · not spending"}
+                      </Badge>
+                    )}
                     {r.isArchived && (
                       <Badge variant="outline" className="h-5 px-1.5 text-[10px]">
                         Archived

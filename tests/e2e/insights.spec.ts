@@ -62,3 +62,39 @@ test("the Insights page fits a phone", async ({ page }) => {
   await expect(page.getByTestId("insights-teaser").or(page.getByText("Nothing notable right now."))).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
+
+test("an insight can be deleted, shows under Hidden insights, and can be restored", async ({ page }) => {
+  insertExpense(DB, { accountId: "fake-checking", description: "E2E HIDE DINER", dollars: 31.1, secondsAgo: 3600 });
+  insertExpense(DB, { accountId: "fake-checking", description: "E2E HIDE DINER", dollars: 31.1, secondsAgo: 1800 });
+
+  await page.goto("/insights");
+  const card = page.getByTestId("insight").filter({ hasText: "Possible duplicate charge at E2E HIDE DINER" });
+  await expect(card).toBeVisible();
+  await card.getByRole("button", { name: "Insight options" }).click();
+  await page.getByRole("menuitem", { name: "Delete this insight" }).click();
+  await expect(card).toHaveCount(0);
+
+  const hidden = page.getByTestId("hidden-insights");
+  await expect(hidden).toBeVisible();
+  await hidden.getByText(/Hidden insights/).click();
+  await expect(hidden).toContainText("E2E HIDE DINER");
+  await hidden.getByRole("button", { name: "Restore" }).click();
+  await expect(card).toBeVisible();
+});
+
+test("the net worth API takes a scope and the export honours filters", async ({ page }) => {
+  const request = page.request;
+  expect((await request.get("/api/networth?range=1M&scope=nope")).status()).toBe(400);
+  const nw = await (await request.get("/api/networth?range=ALL&scope=history")).json();
+  expect(nw.scope).toBe("history");
+  expect(nw.estimatedBefore).not.toBeUndefined();
+  // The demo accounts are all unlinked, so the "linked accounts only" view leaves every one of them out.
+  expect(nw.leftOutCount).toBeGreaterThan(0);
+  expect(nw.totalCents).toBe(0);
+
+  const txt = await request.get("/api/export/transactions?format=txt&from=2000-01-01&to=2000-01-02");
+  expect(txt.status()).toBe(200);
+  expect(txt.headers()["content-disposition"]).toContain(".txt");
+  expect((await txt.text()).trim().split("\n")).toHaveLength(1); // header only: nothing in that range
+  expect((await request.get("/api/export/transactions?format=pdf")).status()).toBe(400);
+});

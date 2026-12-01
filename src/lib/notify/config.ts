@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { DbLike } from "@/db/open";
 import { decrypt, encrypt } from "@/lib/crypto";
 import { deleteSetting, getSetting, setSetting } from "@/lib/settings";
+import { notifyUrlProblem } from "./url";
 
 const K = {
   enabled: "notify:enabled",
@@ -11,11 +12,12 @@ const K = {
   token: "notify:token",
   largeCents: "notify:large_cents",
   onLarge: "notify:on_large",
+  largeDeposits: "notify:large_deposits",
   onFailure: "notify:on_failure",
   details: "notify:details",
 } as const;
 
-export const NOTIFY_KINDS = ["ntfy", "webhook"] as const;
+export const NOTIFY_KINDS = ["ntfy", "webhook", "discord"] as const;
 export type NotifyKind = (typeof NOTIFY_KINDS)[number];
 export const DEFAULT_LARGE_CENTS = 500_00;
 
@@ -30,6 +32,8 @@ export interface NotifyConfig {
   hasToken: boolean;
   largeCents: number;
   onLarge: boolean;
+  /** Whether large deposits (money in, e.g. a direct deposit) count as large transactions. Purchases always do. */
+  largeDeposits: boolean;
   onFailure: boolean;
   /** Include the payee and account in large-transaction messages. */
   details: boolean;
@@ -62,6 +66,7 @@ export function getNotifyConfig(db: DbLike): NotifyConfig {
     hasToken: getSetting(db, K.token) !== undefined,
     largeCents: Number(getSetting(db, K.largeCents)) || DEFAULT_LARGE_CENTS,
     onLarge: flag(db, K.onLarge, true),
+    largeDeposits: flag(db, K.largeDeposits, true),
     onFailure: flag(db, K.onFailure, true),
     details: flag(db, K.details, false),
   };
@@ -90,6 +95,7 @@ export const notifyPatchSchema = z
     token: z.string().trim().min(1).max(500).nullable(),
     largeCents: z.number().int().min(1_00, "Choose at least $1").max(100_000_000_00),
     onLarge: z.boolean(),
+    largeDeposits: z.boolean(),
     onFailure: z.boolean(),
     details: z.boolean(),
   })
@@ -102,10 +108,21 @@ export function updateNotifyConfig(db: DbLike, input: unknown): NotifyConfig {
   const hasUrl = patch.url === undefined ? current.hasUrl : patch.url !== null;
   if ((patch.enabled ?? current.enabled) && !hasUrl)
     throw new NotifyConfigError("Add where notifications should go before turning them on.");
+  // A new address, or a changed kind with an address already saved, must suit the kind.
+  const kind = patch.kind ?? current.kind;
+  const urlToCheck =
+    typeof patch.url === "string"
+      ? patch.url
+      : patch.url === undefined && current.hasUrl
+        ? getNotifyTarget(db)?.url
+        : undefined;
+  const problem = urlToCheck ? notifyUrlProblem(kind, urlToCheck) : null;
+  if (problem) throw new NotifyConfigError(problem);
   db.transaction((tx) => {
     const bool = (key: string, v: boolean | undefined) => v !== undefined && setSetting(tx, key, v ? "1" : "0");
     bool(K.enabled, patch.enabled);
     bool(K.onLarge, patch.onLarge);
+    bool(K.largeDeposits, patch.largeDeposits);
     bool(K.onFailure, patch.onFailure);
     bool(K.details, patch.details);
     if (patch.kind !== undefined) setSetting(tx, K.kind, patch.kind);

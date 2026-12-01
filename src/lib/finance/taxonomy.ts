@@ -10,6 +10,8 @@ export interface CategoryOption {
   color: string;
   icon: string | null;
   isIncome: boolean;
+  /** `transfer` / `sent`: money filed here is not spending (see `categories.flow`). */
+  flow: "transfer" | "sent" | null;
   /** Archived categories keep their transactions but are hidden from pickers. */
   isArchived: boolean;
 }
@@ -24,6 +26,7 @@ export function listCategories(db: DbLike): CategoryOption[] {
       color: categories.color,
       icon: categories.icon,
       isIncome: categories.isIncome,
+      flow: categories.flow,
       isArchived: categories.isArchived,
     })
     .from(categories)

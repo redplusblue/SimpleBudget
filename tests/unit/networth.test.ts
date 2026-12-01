@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { accounts, balanceSnapshots } from "@/db/schema";
+import { accounts, balanceSnapshots, connections } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { zonedDayStart } from "@/lib/finance/dates";
 import { getNetWorthSeries, getNetWorthSummary, netWorthBetween } from "@/lib/finance/networth";
-import { addAccount, freshDb } from "../helpers/db";
+import { addAccount, addTxn, freshDb } from "../helpers/db";
 
 const TZ = "UTC";
 const NOW = zonedDayStart("2026-10-24", TZ) + 12 * 3600;
@@ -151,5 +151,58 @@ describe("getNetWorthSummary", () => {
     snap(db, "chk", "2026-10-23", 600);
     db.update(accounts).set({ isHidden: true }).where(eq(accounts.id, "cc")).run();
     expect(getNetWorthSummary(db, "1M", NOW, TZ)).toMatchObject({ totalCents: 1000, liabilitiesCents: 0 });
+  });
+});
+
+describe("history scope (estimated from transactions)", () => {
+  function linked() {
+    const db = freshDb();
+    const conn = db.insert(connections).values({ orgName: "Bank" }).returning().get();
+    // checking: balance 1000 today; a $200 paycheck on the 20th and a $50 purchase on the 22nd
+    addAccount(db, "chk", { balanceCents: 1000, connectionId: conn.id });
+    addAccount(db, "inv", { balanceCents: 99_999, type: "investment", connectionId: conn.id });
+    addAccount(db, "manual", { balanceCents: 5_000 }); // no connection
+    addTxn(db, "chk", { posted: zonedDayStart("2026-10-20", TZ) + 3600, amountCents: 20_000 });
+    addTxn(db, "chk", { posted: zonedDayStart("2026-10-22", TZ) + 3600, amountCents: -5_000 });
+    return db;
+  }
+
+  it("leaves out manual accounts and investments, and says how many", () => {
+    const s = getNetWorthSummary(linked(), "1M", NOW, TZ, "history");
+    expect(s.totalCents).toBe(1000);
+    expect(s.leftOutCount).toBe(2);
+    expect(s.scope).toBe("history");
+    const all = getNetWorthSummary(linked(), "1M", NOW, TZ);
+    expect(all.totalCents).toBe(1000 + 99_999 + 5_000);
+    expect(all.leftOutCount).toBe(0);
+    expect(all.estimatedBefore).toBeNull();
+  });
+
+  it("works backward from the live balance using transactions", () => {
+    const db = linked();
+    const series = getNetWorthSeries(db, "1M", NOW, TZ, "history");
+    const at = (d: string) => series.find((p) => p.date === d)?.balanceCents;
+    expect(at("2026-10-24")).toBe(1000); // live
+    expect(at("2026-10-23")).toBe(1000);
+    expect(at("2026-10-22")).toBe(1000); // after the purchase
+    expect(at("2026-10-21")).toBe(6000); // before the $50 purchase
+    expect(at("2026-10-20")).toBe(6000); // after the paycheck
+    expect(at("2026-10-19")).toBe(-14_000); // before the $200 paycheck
+  });
+
+  it("ALL reaches back to the first transaction and ignores pending rows", () => {
+    const db = linked();
+    addTxn(db, "chk", { posted: zonedDayStart("2026-10-23", TZ) + 3600, amountCents: -777, pending: true });
+    const series = getNetWorthSeries(db, "ALL", NOW, TZ, "history");
+    expect(series[0]).toEqual({ date: "2026-10-19", balanceCents: -14_000 });
+    expect(series.find((p) => p.date === "2026-10-23")?.balanceCents).toBe(1000);
+  });
+
+  it("anchors on the first recorded balance when there is one", () => {
+    const db = linked();
+    snap(db, "chk", "2026-10-22", 1000);
+    const series = getNetWorthSeries(db, "1M", NOW, TZ, "history");
+    expect(series.find((p) => p.date === "2026-10-21")?.balanceCents).toBe(6000);
+    expect(series.find((p) => p.date === "2026-10-22")?.balanceCents).toBe(1000);
   });
 });

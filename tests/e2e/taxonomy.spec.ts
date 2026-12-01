@@ -44,7 +44,7 @@ test.describe("categories", () => {
     await page.getByRole("dialog").getByLabel("Name").fill(renamed);
     await page
       .getByRole("dialog")
-      .getByRole("switch", { name: /Income category/ })
+      .getByRole("radio", { name: /^Income/ })
       .click();
     await page.getByRole("dialog").getByRole("button", { name: "Save" }).click();
     await expect(categoryRow(page, renamed)).toContainText("Income");

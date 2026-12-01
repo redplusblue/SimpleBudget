@@ -3,6 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db, DbLike } from "@/db/open";
 import { accounts, balanceSnapshots, connections, holdings, syncRuns, transactions } from "@/db/schema";
 import { getAccessUrl } from "@/lib/connections";
+import { logger } from "@/lib/logger";
 import { localDateString } from "@/lib/finance/dates";
 import { guessAccountType } from "@/lib/finance/account-type";
 import { detectTransfers } from "@/lib/finance/transfers";
@@ -23,6 +24,7 @@ import {
 import { notifyAfterSync } from "@/lib/notify/events";
 import { parseAccount, type ParsedAccount, type ParsedHolding } from "./parse";
 import { applyRulesToNew } from "@/lib/rules/store";
+import { applyVendorMap, learnFromHistory } from "@/lib/finance/vendor-map";
 import { reconcilePending } from "./pending";
 import type { SfAccountSet } from "./schemas";
 
@@ -254,8 +256,29 @@ async function execute(db: Db, p: Plan, opts: SyncOptions): Promise<SyncResult> 
     .where(eq(syncRuns.id, run.id))
     .run();
 
+  // The vendor lookup table learns from what's categorized now (yours, rules') and fills new rows of vendors it just
+  // learned. Free and local; a failure here must not fail the sync.
+  try {
+    db.transaction((tx) => {
+      learnFromHistory(tx, now);
+      applyVendorMap(tx, stats.newIds);
+    });
+  } catch (err) {
+    logger.warn({ err }, "vendor map update failed");
+  }
+
   // Optional: tell the owner about a failed sync or large new transactions (does nothing unless switched on).
   await notifyAfterSync(db, { status, errors, newIds: stats.newIds }, now, tz);
+
+  // Optional and slow (a model call): never delays or fails the sync.
+  void import("@/lib/ai/rule-runner")
+    .then((m) => m.maybeSuggestRules(db, "after_sync", now, tz))
+    .catch((err) => logger.warn({ err }, "rule suggestions failed"));
+
+  // Automations the owner set up (transaction, target and balance triggers). Same rule: never delays or fails a sync.
+  void import("@/lib/automations/fire")
+    .then((m) => m.runAutomationsAfterSync(db, { newIds: stats.newIds }, now, tz))
+    .catch((err) => logger.warn({ err }, "automations failed"));
 
   return {
     ok: true,
@@ -383,8 +406,10 @@ function applyResponse(
     if (response.errors.length === 0) reconcilePending(db, acct.id, seen, window, now, now);
 
     // Rules fill in categories, tags, payees and flags for the new rows (never overwriting edits, including
-    // ones just carried over from a vanished pending row), then transfer detection looks at the result.
+    // ones just carried over from a vanished pending row), then the vendor map, then transfer detection.
     applyRulesToNew(db, detect);
+    // Then the vendor lookup table fills what the rules left empty (free: no model).
+    applyVendorMap(db, detect);
     detectTransfers(db, detect);
     stats.newIds.push(...detect);
   }

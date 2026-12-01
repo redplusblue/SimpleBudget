@@ -187,6 +187,105 @@
 - **MCP server is hand-rolled** (about 100 lines of JSON-RPC over stdio: initialize, ping, tools/list, tools/call) instead of adding `@modelcontextprotocol/sdk`, matching the no-vendor-SDK stance of the AI client. It opens SQLite read-only. If the protocol surface grows (resources, prompts, HTTP transport), switch to the SDK and record it here.
 - CLIs run through `tsx --conditions=react-server` so that `server-only` resolves to its empty module outside Next.
 
+## AI enhancements (plan in docs/plans/ai)
+
+- **Model list + per-feature defaults.** One server and key, many allowed models (`ai:models`), a default per feature (`ai:feature_models`), and a per-request override that the server validates against the list. Without a list nothing changes: the list is just `ai:model`.
+- **Costs are integer micro-USD** (`ai_runs.cost_micros`), reported by the provider when possible, else estimated from optional per-million-token prices, else null (unknown cost never counts toward the budget).
+- **The monthly budget refuses every AI call when reached, manual ones included**; `0` pauses all AI. A hard stop is simpler and safer than letting only background runs obey it.
+- **No vector database / classic RAG.** The data is structured and already in SQLite, and tools query it exactly. Tokens are saved with memory (facts the owner approved), saved conversations with rolling summaries, compact computed reports and a stable prompt prefix that providers can cache.
+
+### Rule suggestions (Phase 1)
+
+- **The AI proposes rules, never categories.** The owner's goal is for rules to cover every merchant so the AI is no longer needed; accepting a suggestion is the only thing that writes anything.
+- **The target rule is chosen by code.** The model returns a category, confidence and optional `contains` text; code decides extend-vs-new, so the model can't create odd rules. One `any`-match rule per category (`AI · <Category>`), without a direction condition, so a refund shares the category of the purchase.
+- **Each merchant is asked once**, ever (`pending`/`dismissed`/`no_match` rows block re-asking; "Ask again" deletes the row). An unparseable response stores nothing so those merchants are retried.
+- **`no_match` rows carry a placeholder action** (the first category/tag) only because the payload schema requires one; the UI labels them "no suggestion".
+- **Background runs are gated** by: AI on, schedule match, at least `min_new_merchants` waiting, budget left, no run in progress. The sync hook is fire-and-forget and lazily imported so a model call can never delay or fail a sync.
+- **Previews reuse one scan of the transactions** (in-memory, same numbers as a dry-run `applyRules`) so listing 200 suggestions doesn't scan the table 200 times.
+- Tag suggestions group merchants in code rather than SQL (about 180 days of rows), and share the per-run merchant cap with categories.
+
+### The Assistant (Phase 2)
+
+- **Facts are computed; links are attached by the server.** The model picks and phrases facts, cards cite fact ids, and the link comes from the fact. A card citing no known fact is dropped. This keeps invented numbers and model-chosen URLs out.
+- **Sensitive facts have a redacted wording** (no account name or balance) that is what the model sees unless the balances opt-in is on; the owner still gets the real link.
+- **Propose tools are never in `LLM_TOOLS` or MCP.** The MCP server stays read-only; the assistant can only create pending proposals, and applying them uses the normal code paths (rules, memories, targets).
+- **Rolling summary after 24 messages** (everything but the last 12 folded into one short summary). Long enough that short chats never pay for a summary call, short enough to stop prompts growing without bound.
+- **The old Ask box and monthly summary stay** for now (their tests and tool list are unchanged); the Insights page links to the Assistant for saved conversations. New read tools (`get_facts`, `get_goals`) go to the Assistant and MCP, not the Ask box.
+- `ai_proposals.thread_id` stays a plain integer (no FK without rebuilding the table); deleting a thread nulls it in code.
+
+### Trace (Phase 3)
+
+- **Stats first.** The app computes the merchant's history itself; Explain sends those statistics rather than rows, and the model calls tools only for what they don't answer. Trace itself works with AI off.
+- **The model-safe trace is its own function** (`traceForModel`): formatted strings only, no ids, no account, no notes/memos/raw bank text, and a rule reduced to a yes/no. A test seeds forbidden values and searches the request for them.
+- **Price steps use a wide band (±35% of the merchant's typical charge) and need to persist**; cadence uses ±10% of this charge. A one-off blip is not a price change. A step on the latest charge counts (nothing later can confirm it), like `recurring.ts`.
+- **Similar merchants are heuristic** (key prefix with a 5-character minimum, or equal first words of 4+ letters). Known limit: abbreviations such as `amzn`.
+- **The `get_merchant_trace` tool stays out of the original Ask box** (its tool list is pinned by a test) but is available to the Assistant and MCP.
+
+### Automations (Phase 4)
+
+- **Preset schedules, not free cron.** Every day/week/month at a quarter-hour time. It removes the ways to schedule something every minute and to mis-type an expression.
+- **Destinations are separate from the legacy alert target.** The single alert destination in Settings → Alerts is untouched (no migration); automations use `notify_destinations` rows. Both can use Discord.
+- **Once per period.** Target automations fire once per category per month and balance automations once per account per day, through a dedupe key on the run row. A failed attempt doesn't block a retry (only `sent` runs count).
+- **Fire-and-forget after sync**, lazily imported like the rule-suggestion hook, so a slow destination or model can never delay or fail a sync.
+- **Automations never create proposals.** AI prompts run read-only (no propose tools); the answer can be continued in the saved thread.
+- **AI actions skip rather than fail** when AI is off or the budget is used up, and say why. Missed schedules are not caught up.
+- Messages say "a merchant" / "an account" unless the owner opts in per automation, mirroring the alerts' details option.
+
+### Web research and plain-English search (Phase 5)
+
+- **Web research is built but off, and OpenRouter-only** (its web plugin). The switch is disabled elsewhere and the server refuses it, so nothing can make a web request by accident.
+- **Two steps.** A fixed, generic research question (template + optional generic profile) is the only thing that touches the web; its results become facts for the normal request, which sees the owner's aggregated numbers but makes no web call. Personal data never reaches a search engine.
+- **Cached 30 days** (keyed by topic and profile) in `insights_cache`: the same statistic is fetched at most once a month, which is the real token saver.
+- **Links only from provider annotations**, `https:` only. Model-written URLs are never rendered as links; chat gets a plain-text sources note, cards get links (`ai_insights.sources_json`).
+- **Plain-English search sends only the question and category/tag names**, never transactions. Its result goes through the normal filter handlers so it is visible and editable; unknown names are dropped and reported, not guessed.
+- The "later ideas" in the plan (receipt photos, HTTP MCP, budget suggestions, close-the-books review, embeddings) are not started: they need the owner's say-so first.
+
 ## Documentation and handoff
 
 `AGENTS.md` (fast path for agents), `CLAUDE.md` (points to it) and `docs/` (architecture, API table, development, operations, AI, Actual migration) were written so that a new agent can continue without the original conversation. Keep them current: when you change behaviour, update the doc that describes it in the same commit.
+
+## Insight hiding, deposit alerts, longer net worth history
+
+- **Two ways to delete an insight.** "Delete this insight" hides that exact id (e.g. one month's category swing); "Stop flagging this" hides the kind for the same subject in every month (`category-up:12`), or the whole kind for one-off events (large transactions, duplicates, income changes), whose ids are new every time. Both are listed under "Hidden insights" with Restore, and a toast offers Undo. Rules match whole `:`-separated segments so `category-up:12` never hides category 120.
+- **Large-deposit alerts are a separate switch** (`notify:large_deposits`, default on so nothing changes silently). Purchases are always covered by the large-transaction alert.
+- **Net worth history is an estimate, so it is a separate view, not a replacement.** Recorded snapshots only reach back to the first sync, while transactions go back a year. Working backward from today's balance through posted transactions gives each linked bank/card account's past. Manual accounts and investments can't be reconstructed (their balances move for reasons transactions don't show), and mixing them in would draw a fake jump on the day the app started recording, so "Longer history" counts linked accounts only and says how many are left out. Pending rows are ignored. If transaction history is incomplete the estimate drifts; real snapshots take over from their first date.
+- **Statement import by AI keeps a human in the loop.** The model only reads text you paste and proposes rows; you remove any, and the existing importer previews and de-duplicates before anything is saved. No new write path. Reading statements is its own feature ("history") so its cost shows separately.
+
+## Display currency (toggle in the top bar)
+
+- **Display only.** Stored amounts stay US dollars (integer cents). `Money` and the chart formatters convert on screen through `useFormatMoney`; an amount passed with a non-dollar `currency` is an account's own currency and is not converted. Server-side text (AI, alerts, exports) stays in dollars. Spending analytics are therefore unchanged.
+- **Rates:** one fixed HTTPS URL (open.er-api.com, free, keyless, updates once a day), fetched server-side by a daily 06:15 cron plus a catch-up after boot when the stored rates are over a day old. No library added (plain `fetch`, node-cron already in use). The URL is never user-supplied (no SSRF), the response is size-capped, time-boxed, schema-checked and rejected if it looks truncated, and a failure keeps the previous rates. Only the rates are fetched; nothing about the user leaves the server.
+- **Off by default**, switched on in Settings -> Currency. The choice is stored in `settings` (`display:currency_enabled`, `display:currency`), so it is the same on every device. Only currencies with a stored rate can be chosen; with no usable rate the app falls back to dollars.
+- The per-account manual rates (Phase 12) are separate and still apply to net worth; market rates do not feed them.
+
+
+## What counts as spending (categories that are transfers or money sent to people)
+
+- **A category can say how its money counts** (`categories.flow`): `transfer` (moving your own money: never spending or income) or `sent` (money sent to people: not spending, shown on its own, still leaves your cash). The category form shows one "Counts as" choice (Spending / Income / Transfer / Sent to people). Before this, only the per-row `is_transfer` flag excluded a transfer, so the default "Transfer" category (and everything an import filed there) counted as spending; on the owner's data that was most of the "spending" total.
+- **Why a category and not more pairing heuristics:** half of these moves go to accounts SimpleFIN never sees (manual HYSAs, a brokerage), so there is no second row to pair. Filing them under a transfer category is something rules, the vendor map and the auto-categorizer can all do with the machinery they already have.
+- **Migration 0014** gives a category named Transfer/Transfers the `transfer` meaning and adds "Sent to people" to existing installs (fresh installs get it from the seed).
+- **Investment accounts don't produce spending or income.** Buying shares, sales, dividends and interest move value inside net worth; counting a share purchase in an IRA as spending was wrong. Their balances still count for net worth.
+- **"Moved out"** (`movedOutCondition`) = unpaired transfer rows or transfer-category rows outside investment accounts: money leaving the accounts the app can see for your own accounts elsewhere. Paired transfers (card payments, checking to a linked savings) stay inside and are not counted.
+- **Known limit:** a *split part* filed under an income/transfer/sent category still counts toward the parent's spending total (same as before for income parts).
+- Large-transaction alerts skip transfer-category rows; money sent to people still alerts.
+- The register's "Transfers" filter shows flagged transfers *and* rows in a transfer category, so every row is in exactly one of expense / income / transfer views (or in "sent to people").
+
+## Auto-categorize: a vendor map plus two models that must agree
+
+- **The owner doesn't want to approve every suggestion.** Rule suggestions (accept/dismiss each) stay, but the main path is now automatic: a vendor both models file the same way, with neither guessing ("low"), is applied without asking. Disagreement is the signal that a human is needed, and only those reach the "Needs you" list.
+- **Two models from different vendors** (for example two cheap "flash" models from different providers) so their mistakes are less correlated. Agreement on a wrong answer is still possible; everything applied is visible in the vendor map with its source and can be changed, and a change fills future rows.
+- **A lookup table, not more rules.** The map is keyed by vendor and is cheap to read on every sync; rules stay the owner's own, more expressive tool and always run first. The map only fills empty categories, never overwrites, never touches splits, transfers or excluded rows.
+- **The key drops reference codes** (tokens of 6+ characters mixing 2+ digits and 2+ letters, or 3+ digits) so per-payment codes in Zelle/ACH payees don't make every payment a new vendor.
+- **Archived categories are never filled** by the map, even when a vendor still points at one; history doesn't learn them either.
+- **Learning from history** (80% of a vendor's categorized rows in one category) makes the owner's past work the first answer and the models' examples; a vendor the owner set on the map itself is never relearned over.
+- **Weekly, not after every sync** (owner's choice): new rows of known vendors are filled at sync for free; only unknown vendors wait for the weekly model run.
+- **"Is this mine?" without sending account names:** the server compares payees with the first word of the owner's institution names and manual account names and only tells the model "name matches one of the person's own banks".
+
+## "Where it's going" (`/pulse`)
+
+- **Usual = the median of the six 30-day windows before**, not the mean: one $11k check or a holiday month shouldn't make every later month look cheap. Rolling 30-day windows instead of calendar months so the page means the same thing on the 2nd and the 28th.
+- **Runway counts spending plus money sent to people** (both leave for good) and not money moved to your own savings or brokerage (that's saving; liquid cash already includes HYSAs). Income uses 90 days because paychecks are lumpy; the pace uses 30 days ("spending like this"), with the 90-day pace shown next to it.
+- **Liquid cash** = checking, savings and cash accounts not hidden or closed, minus credit card debt, with accounts in other currencies converted at your rates (as net worth does). Names containing HSA/FSA/IRA/401k/403b/529 are left out even when typed cash (an HSA is often added as a manual "cash" account). Accounts typed "Other" are not guessed at; the page says to set their type.
+- **Out of pattern** is three simple, explainable tests (median/MAD per merchant, first-time-and-large, much more often), each with a sentence saying why, rather than a model. Robust statistics so a single earlier outlier doesn't hide the next one.
+- Server text (anomaly titles) is in dollars like alerts and AI text, and marked `data-sensitive` so privacy mode blurs it.
+- **Low reasoning effort for categorizing** (OpenRouter only, where the field is known to be accepted): on the owner's first live run GLM flash spent its whole 5,100-token budget thinking and returned nothing, and both models cut the JSON short at ~2,000 tokens. With `reasoning: { effort: "low" }` and a larger budget both answered every vendor. A cut-off reply now keeps its complete answers instead of losing the batch.
