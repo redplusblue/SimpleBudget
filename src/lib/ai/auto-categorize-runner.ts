@@ -6,6 +6,8 @@ import type { AiTrigger } from "@/db/schema";
 import { getEnv } from "@/lib/env";
 import { logger } from "@/lib/logger";
 import { getLlmFor, type FeatureLlm } from "@/lib/llm";
+import { getAiConfig } from "@/lib/llm/config";
+import { isOpenRouter } from "@/lib/llm/models";
 import { budgetState, trackRuns } from "@/lib/llm/runs";
 import { getNotifyConfig, getNotifyTarget } from "@/lib/notify/config";
 import { sendNotification } from "@/lib/notify/send";
@@ -112,6 +114,9 @@ export async function runAutoCategorize(
         now,
         budgetOk: () => !budgetState(db, now, timeZone).over,
         maxVendors: s.maxVendorsPerRun,
+        // Picking a category needs little thought; reasoning models otherwise spend the whole reply budget thinking
+        // (GLM flash returned nothing at 5,100 tokens). Only OpenRouter is known to accept this field.
+        extraBody: isOpenRouter(getAiConfig(db).baseUrl) ? { reasoning: { effort: "low" } } : undefined,
       });
       recordAutoCatRun(db, now, result);
       if (trigger === "interval") await notifyReview(db, result.review, deps.fetchImpl);

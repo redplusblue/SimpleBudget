@@ -22,6 +22,12 @@ import type { AutoCatResult, ModelAnswer } from "./auto-categorize-types";
 // with both answers shown. Nothing a model says is applied on its own.
 
 export const AUTO_CAT_BATCH = 40;
+
+/**
+ * Room for the reply. Reasoning models spend part of `max_tokens` thinking before they write, so a tight limit cuts
+ * the JSON off (seen with GLM and Gemini flash: ~2,000 tokens used, ~500 of them visible).
+ */
+export const replyTokens = (vendors: number) => Math.min(8000, 2000 + 100 * vendors);
 const CONFIDENCES = ["low", "medium", "high"] as const;
 type Confidence = (typeof CONFIDENCES)[number];
 
@@ -89,6 +95,19 @@ export function parseAnswers(text: string, count: number, choices: CategoryChoic
   } catch {
     raw = null;
   }
+  // A reply cut off by the token limit (reasoning models spend part of it thinking) still holds every complete
+  // {"i": …} object before the cut: keep those; the missing vendors are simply unanswered.
+  if (!Array.isArray(raw) && start >= 0) {
+    const objects: unknown[] = [];
+    for (const m of text.slice(start).matchAll(/\{[^{}]*\}/g)) {
+      try {
+        objects.push(JSON.parse(m[0]));
+      } catch {
+        // a fragment; skip it
+      }
+    }
+    raw = objects.length ? objects : null;
+  }
   if (!Array.isArray(raw)) return null;
   const out = new Map<number, ParsedAnswer>();
   for (const item of raw as Array<Record<string, unknown>>) {
@@ -121,6 +140,8 @@ export interface AutoCatDeps {
   budgetOk: () => boolean;
   maxVendors: number;
   batchSize?: number;
+  /** Provider-specific request fields (OpenRouter: low reasoning effort). */
+  extraBody?: Record<string, unknown>;
 }
 
 /** Vendors with uncategorized rows that the map doesn't already know (mapped, waiting for review, or skipped). */
@@ -201,7 +222,14 @@ export async function autoCategorize(deps: AutoCatDeps): Promise<AutoCatResult> 
     result.sent += batch.length;
 
     const replies = await Promise.allSettled(
-      models.map((m) => m.llm.generate({ system: AUTO_CAT_SYSTEM, user, maxTokens: 60 * batch.length + 200 })),
+      models.map((m) =>
+        m.llm.generate({
+          system: AUTO_CAT_SYSTEM,
+          user,
+          maxTokens: replyTokens(batch.length),
+          extraBody: deps.extraBody,
+        }),
+      ),
     );
     const parsed = replies.map((r, n) => {
       if (r.status === "rejected") {

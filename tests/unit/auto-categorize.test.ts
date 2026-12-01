@@ -167,6 +167,13 @@ describe("parsing and agreement", () => {
     )!;
     expect([...m.entries()]).toEqual([[0, { categoryId: 1, categoryName: "Dining", confidence: "high" }]]);
     expect(parseAnswers("sorry", 2, choices)).toBeNull();
+    // Cut off by the token limit: the complete answers before the cut still count.
+    const cut = parseAnswers(
+      '```json\n[\n  {"i": 0, "category": "Dining", "confidence": "high"},\n  {"i": 1, "category": "Transfer", "confid',
+      2,
+      choices,
+    )!;
+    expect([...cut.keys()]).toEqual([0]);
   });
 
   it("agrees only on the same category with neither model guessing", () => {
@@ -338,6 +345,20 @@ describe("runAutoCategorize", () => {
       result: { modelsSkipped: "needs_models", sent: 0, remaining: 1 },
     });
     expect(db.select().from(aiRuns).all()).toHaveLength(0);
+    // Against OpenRouter (the default server) the models are asked for low reasoning effort.
+    let extra: unknown;
+    const spy: LlmClient = {
+      async generate(req) {
+        extra = req.extraBody;
+        return clients.A.generate(req);
+      },
+    };
+    updateAutoCatSettings(db, { modelA: "A", modelB: "B" }, () => true);
+    await runAutoCategorize(db, "manual", NOW, "UTC", { getLlm: pick({ A: spy, B: clients.B }) });
+    expect(extra).toEqual({ reasoning: { effort: "low" } });
+    db.delete(vendorMap).run();
+    db.update(transactions).set({ categoryId: null }).run();
+    db.delete(aiRuns).run();
     expect(() => updateAutoCatSettings(db, { modelA: "A", modelB: "A" }, () => true)).toThrow(/two different/);
     expect(() => updateAutoCatSettings(db, { modelA: "Z" }, () => false)).toThrow(/model list/);
     updateAutoCatSettings(db, { modelA: "A", modelB: "B" }, () => true);
