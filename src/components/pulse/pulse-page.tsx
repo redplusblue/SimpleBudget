@@ -359,9 +359,10 @@ export function PulsePage() {
             <ChangesCard p={data} />
             <AnomaliesCard p={data} />
           </div>
-          <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
-            <Wand2 className="size-4" /> Numbers look off? Big transfers counted as spending usually mean a category
-            needs to count as a transfer (Settings → Categories), or a vendor needs a category on{" "}
+          <p className="text-sm text-muted-foreground">
+            <Wand2 className="mr-1.5 inline size-4 align-text-bottom" aria-hidden /> Numbers look off? Big transfers
+            counted as spending usually mean a category needs to count as a transfer (Settings → Categories), or a
+            vendor needs a category on{" "}
             <Link href="/categorize" className="underline underline-offset-2">
               Auto-categorize
             </Link>
