@@ -59,6 +59,9 @@ export const movedOutCondition: SQL = and(
   notInvestmentSql,
 )!;
 
+/** A transfer: flagged as one (paired or by a rule), or filed under a category that counts as a transfer. */
+export const transferCondition: SQL = sql`(${transactions.isTransfer} = 1 OR ${categoryFlowSql} = 'transfer')`;
+
 /** True when the transaction has been split across categories (its own category is then empty). */
 export const hasSplitsSql: SQL = sql`EXISTS (SELECT 1 FROM transaction_splits sp WHERE sp.transaction_id = ${transactions.id})`;
 export const noSplitsSql: SQL = sql`NOT EXISTS (SELECT 1 FROM transaction_splits sp WHERE sp.transaction_id = ${transactions.id})`;

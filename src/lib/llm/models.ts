@@ -24,8 +24,11 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   search: "Plain-English search",
   web: "Web research",
   history: "Read a pasted statement (import)",
-  categorize: "Auto-categorize (first of the two models)",
+  categorize: "Auto-categorize",
 };
+
+/** Features whose models are chosen on their own page (auto-categorize needs two), not as a per-feature default. */
+export const PAGE_CHOSEN_FEATURES: readonly AiFeature[] = ["categorize"];
 
 export interface ModelEntry {
   id: string;

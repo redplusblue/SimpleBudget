@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { transactions } from "@/db/schema";
 import { expenseCondition, incomeCondition, movedOutCondition, sentCondition } from "@/lib/finance/sql";
 import { createCategory } from "@/lib/finance/taxonomy-admin";
+import { queryTransactions } from "@/lib/finance/transactions-query";
 import { countsAs, fromCountsAs } from "@/lib/finance/taxonomy-schemas";
 import type { Db } from "@/db/open";
 import { addAccount, addTxn, categoryId, freshDb } from "../helpers/db";
@@ -63,6 +64,20 @@ describe("what counts as spending", () => {
     expect(c.flow).toBe("transfer");
     addTxn(db, "chk", { amountCents: -40_000, categoryId: c.id });
     expect(sum(db, expenseCondition)).toBe(0);
+  });
+
+  it("lists transfer-category rows under the transfer filter, not under expenses", () => {
+    const db = freshDb();
+    addAccount(db, "chk");
+    const moved = addTxn(db, "chk", { amountCents: -100_000, categoryId: categoryId(db, "Transfer") });
+    const flagged = addTxn(db, "chk", { amountCents: -20_000, isTransfer: true });
+    const coffee = addTxn(db, "chk", { amountCents: -500 });
+    const ids = (type: "transfer" | "expense") =>
+      queryTransactions(db, { type }, { limit: 50, timeZone: "UTC" })
+        .rows.map((r) => r.id)
+        .sort();
+    expect(ids("transfer")).toEqual([moved.id, flagged.id].sort());
+    expect(ids("expense")).toEqual([coffee.id]);
   });
 
   it("maps the form choice both ways", () => {

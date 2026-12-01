@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { setRates } from "@/lib/finance/currency";
 import { getPulse } from "@/lib/finance/pulse";
 import { zonedDayStart, addDaysToDate } from "@/lib/finance/dates";
 import type { Db } from "@/db/open";
@@ -64,6 +65,13 @@ describe("getPulse", () => {
     expect(p.runway.netPer30).toBeGreaterThan(0);
     expect(p.runway.daysUntilZero).toBeNull();
     expect(p.runway.daysWithoutIncome).toBe(Math.floor(1_400_000 / p.runway.burnPerDay30));
+  });
+
+  it("counts accounts in other currencies at your rates", () => {
+    const db = freshDb();
+    addAccount(db, "eur", { balanceCents: 100_000, type: "savings", currency: "EUR" });
+    setRates(db, { EUR: 1.1 });
+    expect(getPulse(db, NOW, "UTC").runway.cashCents).toBe(110_000);
   });
 
   it("gives a date when spending outpaces income", () => {

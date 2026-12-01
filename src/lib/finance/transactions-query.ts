@@ -3,7 +3,7 @@ import type { DbLike } from "@/db/open";
 import { accounts, tags, transactionTags, transactions } from "@/db/schema";
 import { parseCents } from "./cents";
 import { addDaysToDate, isDateString, localDateString, zonedDayStart } from "./dates";
-import { effectiveDateSql, expenseCondition, incomeCondition, noSplitsSql } from "./sql";
+import { effectiveDateSql, expenseCondition, incomeCondition, noSplitsSql, transferCondition } from "./sql";
 import {
   displayPayee,
   type TagChip,
@@ -99,7 +99,8 @@ export function buildConditions(filters: TransactionFilters, timeZone: string): 
       c.push(incomeCondition);
       break;
     case "transfer":
-      c.push(eq(transactions.isTransfer, true));
+      // Flagged transfers and rows filed under a category that counts as a transfer (`categories.flow`).
+      c.push(transferCondition);
       break;
   }
   if (filters.status === "pending") c.push(eq(transactions.pending, true));

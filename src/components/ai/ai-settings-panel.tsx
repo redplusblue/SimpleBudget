@@ -16,6 +16,7 @@ import { Textarea } from "@/components/ui/textarea";
 import {
   AGE_RANGES,
   AI_FEATURES,
+  PAGE_CHOSEN_FEATURES,
   FEATURE_LABELS,
   isOpenRouter,
   parseModelListJson,
@@ -239,7 +240,7 @@ export function AiSettingsPanel() {
           <fieldset className="space-y-2">
             <legend className="text-sm font-medium">Default model for each feature</legend>
             <div className="grid gap-3 md:grid-cols-2">
-              {AI_FEATURES.map((f) => (
+              {AI_FEATURES.filter((f) => !PAGE_CHOSEN_FEATURES.includes(f)).map((f) => (
                 <div key={f} className="space-y-1">
                   <Label htmlFor={`ai-feature-${f}`} className="text-xs font-normal text-muted-foreground">
                     {FEATURE_LABELS[f]}

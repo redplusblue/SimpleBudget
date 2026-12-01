@@ -166,7 +166,9 @@ export function applyVendorMap(db: DbLike, ids?: number[]): number {
     db
       .select({ key: vendorMap.key, categoryId: vendorMap.categoryId })
       .from(vendorMap)
-      .where(eq(vendorMap.status, "mapped"))
+      .innerJoin(categories, eq(categories.id, vendorMap.categoryId))
+      // An archived category is hidden from pickers; it shouldn't keep receiving new transactions either.
+      .where(and(eq(vendorMap.status, "mapped"), eq(categories.isArchived, false)))
       .all()
       .filter((v) => v.categoryId !== null)
       .map((v) => [v.key, v.categoryId!]),
@@ -328,7 +330,7 @@ export function similarVendors(
 // ── your own banks ──────────────────────────────────────────────────────────
 
 const PROVIDER_STOP = new Set(
-  "bank banks credit card cards manual savings checking cash online account accounts federal union financial national trust company spending debit visa signature rewards".split(
+  "bank banks credit card cards manual savings checking cash online account accounts federal union financial national trust company spending debit visa signature rewards the of and with".split(
     " ",
   ),
 );
@@ -345,9 +347,10 @@ export function ownProviderWords(db: DbLike): string[] {
     .from(accounts)
     .all();
   for (const r of rows) {
-    const source = r.isManual ? (r.name.split(/\s+/)[0] ?? "") : (r.orgName.split(/\s+/)[0] ?? "");
-    const w = source.toLowerCase().replace(/[^a-z]/g, "");
-    if (w.length >= 4 && !PROVIDER_STOP.has(w)) out.add(w);
+    // The first distinctive word: "Bank of America" -> america, "The Bancorp" -> bancorp, "Northwind HYSA" -> northwind.
+    const words = (r.isManual ? r.name : r.orgName).toLowerCase().split(/\s+/);
+    const w = words.map((x) => x.replace(/[^a-z]/g, "")).find((x) => x.length >= 4 && !PROVIDER_STOP.has(x));
+    if (w) out.add(w);
   }
   return [...out].sort();
 }

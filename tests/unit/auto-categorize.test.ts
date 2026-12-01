@@ -1,6 +1,6 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
-import { aiRuns, transactions, vendorMap } from "@/db/schema";
+import { aiRuns, categories, transactions, vendorMap } from "@/db/schema";
 import {
   agrees,
   autoCategorize,
@@ -70,9 +70,9 @@ describe("vendor keys", () => {
       },
       { key: "income:brokerly", name: "Brokerly", direction: "income" as const, categoryName: "Income" },
     ];
-    expect(similarVendors({ key: "expense:brokerlycom", name: "Brokerly.com", direction: "expense" }, known)).toEqual(
-      [expect.objectContaining({ name: "Brokerly", categoryName: "Transfer" })],
-    );
+    expect(similarVendors({ key: "expense:brokerlycom", name: "Brokerly.com", direction: "expense" }, known)).toEqual([
+      expect.objectContaining({ name: "Brokerly", categoryName: "Transfer" }),
+    ]);
     expect(
       similarVendors({ key: "expense:luckybubbletea", name: "Lucky Bubble Tea", direction: "expense" }, known)[0]
         ?.categoryName,
@@ -88,6 +88,10 @@ describe("vendor keys", () => {
     expect(words).toEqual(["harbor", "northwind"]);
     expect(matchesOwnProvider(vendorKey("expense", "Northwind EDI PYMNTS"), words)).toBe(true);
     expect(matchesOwnProvider(vendorKey("expense", "Amazon.com"), words)).toBe(false);
+    // The first distinctive word of the institution's name, not a filler word.
+    addAccount(db, "b", { orgName: "Bank of America", name: "Adv Plus" });
+    addAccount(db, "t", { orgName: "The Bancorp", name: "Spending" });
+    expect(ownProviderWords(db)).toEqual(["america", "bancorp", "harbor", "northwind"]);
   });
 });
 
@@ -110,6 +114,17 @@ describe("the vendor map", () => {
     addTxn(db, "a", { description: "AMAZON", categoryId: categoryId(db, "Shopping") });
     addTxn(db, "a", { description: "AMAZON", categoryId: categoryId(db, "Groceries") });
     expect(learnFromHistory(db, NOW).learned).toBe(0);
+  });
+
+  it("doesn't fill an archived category", () => {
+    const db = freshDb();
+    addAccount(db, "a");
+    const travel = categoryId(db, "Travel");
+    addTxn(db, "a", { description: "HOSTEL", categoryId: travel });
+    learnFromHistory(db, NOW);
+    db.update(categories).set({ isArchived: true }).where(eq(categories.id, travel)).run();
+    const later = addTxn(db, "a", { description: "HOSTEL" });
+    expect(applyVendorMap(db, [later.id])).toBe(0);
   });
 
   it("never overwrites a category, a split or a transfer", () => {

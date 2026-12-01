@@ -1,6 +1,7 @@
 import { and, eq, inArray, sql, type SQL } from "drizzle-orm";
 import type { DbLike } from "@/db/open";
 import { accounts, categories, transactionSplits, transactions } from "@/db/schema";
+import { convertCents, getRates } from "./currency";
 import { addDaysToDate, localDateString, zonedDayStart } from "./dates";
 import { normalizePayee } from "./payee";
 import type { Anomaly, CategoryChange, FlowItem, Pulse, Runway } from "./pulse-types";
@@ -150,6 +151,7 @@ function runway(db: DbLike, burnPerDay30: number, burnPerDay90: number, incomePe
       displayName: accounts.displayName,
       type: accounts.type,
       balanceCents: accounts.balanceCents,
+      currency: accounts.currency,
     })
     .from(accounts)
     .where(and(eq(accounts.isHidden, false), eq(accounts.isClosed, false)))
@@ -157,13 +159,16 @@ function runway(db: DbLike, burnPerDay30: number, burnPerDay90: number, incomePe
   const counted: Runway["counted"] = [];
   let cashCents = 0;
   let cardDebtCents = 0;
+  const rates = getRates(db);
   for (const a of rows) {
     const name = a.displayName?.trim() || a.name;
+    // Accounts in other currencies count at the rates you set (Settings -> Currency), like net worth.
+    const cents = convertCents(a.balanceCents, a.currency, rates);
     if (a.type === "credit") {
-      if (a.balanceCents < 0) cardDebtCents += -a.balanceCents;
+      if (cents < 0) cardDebtCents += -cents;
     } else if (LIQUID_TYPES.has(a.type) && !NOT_LIQUID_NAME.test(name)) {
-      cashCents += a.balanceCents;
-      counted.push({ name, cents: a.balanceCents });
+      cashCents += cents;
+      counted.push({ name, cents });
     }
   }
   counted.sort((x, y) => y.cents - x.cents);
