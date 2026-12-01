@@ -24,7 +24,7 @@ import {
 import { notifyAfterSync } from "@/lib/notify/events";
 import { parseAccount, type ParsedAccount, type ParsedHolding } from "./parse";
 import { applyRulesToNew } from "@/lib/rules/store";
-import { applyVendorMap } from "@/lib/finance/vendor-map";
+import { applyVendorMap, learnFromHistory } from "@/lib/finance/vendor-map";
 import { reconcilePending } from "./pending";
 import type { SfAccountSet } from "./schemas";
 
@@ -255,6 +255,17 @@ async function execute(db: Db, p: Plan, opts: SyncOptions): Promise<SyncResult> 
     })
     .where(eq(syncRuns.id, run.id))
     .run();
+
+  // The vendor lookup table learns from what's categorized now (yours, rules') and fills new rows of vendors it just
+  // learned. Free and local; a failure here must not fail the sync.
+  try {
+    db.transaction((tx) => {
+      learnFromHistory(tx, now);
+      applyVendorMap(tx, stats.newIds);
+    });
+  } catch (err) {
+    logger.warn({ err }, "vendor map update failed");
+  }
 
   // Optional: tell the owner about a failed sync or large new transactions (does nothing unless switched on).
   await notifyAfterSync(db, { status, errors, newIds: stats.newIds }, now, tz);

@@ -32,12 +32,8 @@ export interface AutoCatRunnerDeps {
 }
 
 const MESSAGES = {
-  disabled: "AI is turned off (Settings -> AI).",
-  needs_models: "Choose two different models first.",
-  budget: "This month's AI budget is used up.",
   busy: "A run is already in progress.",
   schedule: "Not due yet.",
-  nothing: "Nothing to do.",
   error: "The run failed; see the server log.",
 } as const;
 
@@ -63,8 +59,9 @@ async function notifyReview(db: DbLike, n: number, fetchImpl?: typeof fetch) {
 }
 
 /**
- * One run with the two configured models. `trigger` "manual" runs whenever asked; "interval" only when the weekly
- * schedule is on and a week has passed. Never throws.
+ * One run. `trigger` "manual" runs whenever asked; "interval" only when the weekly schedule is on and a week has
+ * passed. The model step is skipped (with the reason in the result) when AI is off, the two models aren't chosen or
+ * the budget is used up; learning and filling from the map still happen. Never throws.
  */
 export async function runAutoCategorize(
   db: DbLike,
@@ -79,13 +76,27 @@ export async function runAutoCategorize(
       if (s.schedule !== "weekly") return refuse("schedule");
       if (s.lastRunAt !== null && now - s.lastRunAt < WEEKLY_DAYS * 86_400 - 3600) return refuse("schedule");
     }
-    if (!s.modelA || !s.modelB || s.modelA === s.modelB) return refuse("needs_models");
-    const pick = deps.getLlm ?? ((d: DbLike, m: string) => getLlmFor(d, "categorize", m));
-    const a = pick(db, s.modelA);
-    const b = pick(db, s.modelB);
-    if (!a || !b) return refuse("disabled");
-    if (budgetState(db, now, timeZone).over) return refuse("budget");
     if (g.__sbAutoCatRunning) return refuse("busy");
+
+    // The free part (learn from your history, fill from the map) always runs; the models only when everything is set.
+    let skipped: AutoCatResult["modelsSkipped"] = null;
+    let pair: [FeatureLlm, FeatureLlm] | null = null;
+    if (!s.modelA || !s.modelB || s.modelA === s.modelB) skipped = "needs_models";
+    else {
+      const pick = deps.getLlm ?? ((d: DbLike, m: string) => getLlmFor(d, "categorize", m));
+      let a: FeatureLlm | null = null;
+      let b: FeatureLlm | null = null;
+      try {
+        a = pick(db, s.modelA);
+        b = pick(db, s.modelB);
+      } catch {
+        // A model was removed from the list since it was chosen.
+        skipped = "needs_models";
+      }
+      if (!skipped && (!a || !b)) skipped = "disabled";
+      else if (!skipped && budgetState(db, now, timeZone).over) skipped = "budget";
+      else if (a && b) pair = [a, b];
+    }
 
     g.__sbAutoCatRunning = true;
     try {
@@ -96,7 +107,8 @@ export async function runAutoCategorize(
       });
       const result = await autoCategorize({
         db,
-        models: [track(a), track(b)],
+        models: pair ? [track(pair[0]), track(pair[1])] : null,
+        skipped,
         now,
         budgetOk: () => !budgetState(db, now, timeZone).over,
         maxVendors: s.maxVendorsPerRun,

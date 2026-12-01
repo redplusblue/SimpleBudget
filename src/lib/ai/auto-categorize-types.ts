@@ -35,6 +35,8 @@ export interface AutoCatResult {
   stoppedForBudget: boolean;
   /** Short reasons a model call failed, if any (shown on the page). */
   errors: string[];
+  /** Why the model step didn't run (only the free lookup table did), or null when it ran. */
+  modelsSkipped: "disabled" | "needs_models" | "budget" | null;
 }
 
 export interface ModelAnswer {

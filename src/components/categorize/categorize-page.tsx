@@ -68,6 +68,14 @@ function summary(r: AutoCatResult): string {
   if (r.unanswered) parts.push(`${r.unanswered} unanswered (asked again next run)`);
   if (r.remaining) parts.push(`${r.remaining} left for the next run`);
   if (r.stoppedForBudget) parts.push("stopped: monthly AI budget reached");
+  if (r.modelsSkipped)
+    parts.push(
+      r.modelsSkipped === "budget"
+        ? "models skipped: monthly AI budget reached"
+        : r.modelsSkipped === "disabled"
+          ? "models skipped: AI is off"
+          : "models skipped: choose two models",
+    );
   return parts.length ? parts.join(" · ") : "Nothing new to categorize.";
 }
 
@@ -233,11 +241,7 @@ function SettingsCard({ data }: { data: AutoCatOverview }) {
               If they don&apos;t agree, the vendor waits for you below. Your rules always come first.
             </p>
           </div>
-          <Button
-            className="h-11 md:h-9"
-            disabled={!ready || run.isPending || data.running}
-            onClick={() => run.mutate()}
-          >
+          <Button className="h-11 md:h-9" disabled={run.isPending || data.running} onClick={() => run.mutate()}>
             {run.isPending || data.running ? <Loader2 className="animate-spin" /> : <Play />} Run now
           </Button>
         </div>
@@ -289,7 +293,9 @@ function SettingsCard({ data }: { data: AutoCatOverview }) {
           </div>
         )}
         {data.aiEnabled && !ready && (
-          <p className="text-sm text-muted-foreground">Choose two different models to turn on the automatic part.</p>
+          <p className="text-sm text-muted-foreground">
+            Choose two different models to turn on the automatic part. Until then, Run now only uses the lookup table.
+          </p>
         )}
 
         <div className="space-y-1 text-sm" data-testid="autocat-status">

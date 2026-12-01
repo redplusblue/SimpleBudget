@@ -113,7 +113,9 @@ export interface AutoCatModel {
 
 export interface AutoCatDeps {
   db: DbLike;
-  models: [AutoCatModel, AutoCatModel];
+  /** Null runs only the free part (learn from history, fill from the map); `skipped` says why. */
+  models: [AutoCatModel, AutoCatModel] | null;
+  skipped?: AutoCatResult["modelsSkipped"];
   now: number;
   /** Checked before every batch; false stops the run (the monthly AI budget). */
   budgetOk: () => boolean;
@@ -167,10 +169,16 @@ export async function autoCategorize(deps: AutoCatDeps): Promise<AutoCatResult> 
     remaining: 0,
     stoppedForBudget: false,
     errors: [],
+    modelsSkipped: deps.models ? null : (deps.skipped ?? "needs_models"),
   };
 
   const pending = pendingVendors(db);
   const choices = categoryChoices(db);
+  const models = deps.models;
+  if (!models) {
+    result.remaining = pending.length;
+    return result;
+  }
   if (pending.length === 0 || choices.length === 0) return result;
 
   const known: MappedVendor[] = listMappedVendors(db);
@@ -193,15 +201,15 @@ export async function autoCategorize(deps: AutoCatDeps): Promise<AutoCatResult> 
     result.sent += batch.length;
 
     const replies = await Promise.allSettled(
-      deps.models.map((m) => m.llm.generate({ system: AUTO_CAT_SYSTEM, user, maxTokens: 60 * batch.length + 200 })),
+      models.map((m) => m.llm.generate({ system: AUTO_CAT_SYSTEM, user, maxTokens: 60 * batch.length + 200 })),
     );
     const parsed = replies.map((r, n) => {
       if (r.status === "rejected") {
-        result.errors.push(`${deps.models[n].model}: ${shortError(r.reason)}`);
+        result.errors.push(`${models[n].model}: ${shortError(r.reason)}`);
         return null;
       }
       const p = parseAnswers(r.value, batch.length, choices);
-      if (!p) result.errors.push(`${deps.models[n].model}: ${shortError(null)}`);
+      if (!p) result.errors.push(`${models[n].model}: ${shortError(null)}`);
       return p;
     });
     const [a, b] = parsed;
@@ -219,8 +227,8 @@ export async function autoCategorize(deps: AutoCatDeps): Promise<AutoCatResult> 
           return;
         }
         const answers: ModelAnswer[] = [
-          { model: deps.models[0].model, category: ansA.categoryName, confidence: ansA.confidence },
-          { model: deps.models[1].model, category: ansB.categoryName, confidence: ansB.confidence },
+          { model: models[0].model, category: ansA.categoryName, confidence: ansA.confidence },
+          { model: models[1].model, category: ansB.categoryName, confidence: ansB.confidence },
         ];
         const base = {
           key: v.key,

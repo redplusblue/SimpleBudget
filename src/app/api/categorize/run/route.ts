@@ -6,7 +6,7 @@ import { getEnv } from "@/lib/env";
 
 export const dynamic = "force-dynamic";
 
-/** Runs auto-categorize now with the two chosen models (costs money; budget-checked). */
+/** Runs auto-categorize now: the free lookup table always, the two models when set (costs money; budget-checked). */
 export async function POST() {
   const denied = await requireApiAuth();
   if (denied) return denied;

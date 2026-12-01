@@ -332,17 +332,19 @@ describe("runAutoCategorize", () => {
     addAccount(db, "a");
     addTxn(db, "a", { description: "NETFLIX.COM" });
     const clients = { A: model(() => ["Subscriptions", "high"]), B: model(() => ["Subscriptions", "high"]) };
+    // Without two models only the free part runs.
     expect(await runAutoCategorize(db, "manual", NOW, "UTC", { getLlm: pick(clients) })).toMatchObject({
-      ran: false,
-      reason: "needs_models",
+      ran: true,
+      result: { modelsSkipped: "needs_models", sent: 0, remaining: 1 },
     });
+    expect(db.select().from(aiRuns).all()).toHaveLength(0);
     expect(() => updateAutoCatSettings(db, { modelA: "A", modelB: "A" }, () => true)).toThrow(/two different/);
     expect(() => updateAutoCatSettings(db, { modelA: "Z" }, () => false)).toThrow(/model list/);
     updateAutoCatSettings(db, { modelA: "A", modelB: "B" }, () => true);
 
-    const first = await runAutoCategorize(db, "interval", NOW, "UTC", { getLlm: pick(clients) });
+    const first = await runAutoCategorize(db, "interval", NOW + 8 * 86_400, "UTC", { getLlm: pick(clients) });
     expect(first).toMatchObject({ ran: true, result: { agreed: 1 } });
-    expect(getAutoCatSettings(db).lastRunAt).toBe(NOW);
+    expect(getAutoCatSettings(db).lastRunAt).toBe(NOW + 8 * 86_400);
     // Both models' calls are recorded under the "categorize" feature.
     expect(
       db
@@ -354,15 +356,16 @@ describe("runAutoCategorize", () => {
       ["categorize", "A"],
       ["categorize", "B"],
     ]);
-    expect(await runAutoCategorize(db, "interval", NOW + 86_400, "UTC", { getLlm: pick(clients) })).toMatchObject({
+    expect(await runAutoCategorize(db, "interval", NOW + 9 * 86_400, "UTC", { getLlm: pick(clients) })).toMatchObject({
       reason: "schedule",
     });
-    expect((await runAutoCategorize(db, "interval", NOW + 7 * 86_400, "UTC", { getLlm: pick(clients) })).ran).toBe(
-      true,
-    );
+    const later = await runAutoCategorize(db, "interval", NOW + 15 * 86_400, "UTC", { getLlm: pick(clients) });
+    expect(later.ran).toBe(true);
     updateAutoCatSettings(db, { schedule: "manual" }, () => true);
-    expect((await runAutoCategorize(db, "interval", NOW + 30 * 86_400, "UTC", { getLlm: pick(clients) })).ran).toBe(
-      false,
-    );
+    const off = await runAutoCategorize(db, "interval", NOW + 30 * 86_400, "UTC", { getLlm: pick(clients) });
+    expect(off.ran).toBe(false);
+    // AI off: the free part still runs, no model is called.
+    const free = await runAutoCategorize(db, "manual", NOW + 31 * 86_400, "UTC", { getLlm: () => null });
+    expect(free).toMatchObject({ ran: true, result: { modelsSkipped: "disabled" } });
   });
 });
