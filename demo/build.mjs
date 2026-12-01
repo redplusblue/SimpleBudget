@@ -51,7 +51,9 @@ fs.rmSync(OUT, { recursive: true, force: true });
 fs.mkdirSync(WORK, { recursive: true });
 fs.mkdirSync(path.join(OUT, "demo-data"), { recursive: true });
 
-run("pnpm", ["db:seed-fake", "--setup"]);
+// --scenarios adds the showcase data: transfers the bank can't pair, money sent to family, IRA share purchases,
+// out-of-pattern charges and an auto-categorize vendor map with a review list (src/db/seed-scenarios.ts).
+run("pnpm", ["db:seed-fake", "--setup", "--scenarios"]);
 run("pnpm", ["build"]);
 
 console.log("Starting the app...");
@@ -131,6 +133,8 @@ async function main() {
     "/api/about",
     "/api/year",
     "/api/networth",
+    "/api/pulse",
+    "/api/categorize",
   ];
   for (const p of fixed) await snapshot(p);
 
@@ -164,6 +168,13 @@ async function main() {
   }
   await chain("", 5);
 
+  // "Where it's going" links each category change and odd charge to the transactions behind it; save those views.
+  const pulse = await snapshot("/api/pulse");
+  for (const item of [...(pulse.up ?? []), ...(pulse.down ?? []), ...(pulse.anomalies ?? [])]) {
+    const q = String(item.href ?? "").split("?")[1];
+    if (q) await chain(`${q}&`, 1);
+  }
+
   const accounts = (await snapshot("/api/accounts")).accounts ?? (await snapshot("/api/accounts"));
   const accountIds = (Array.isArray(accounts) ? accounts : []).map((a) => a.id).filter(Boolean);
   for (const id of accountIds) {
@@ -181,6 +192,8 @@ async function main() {
     .map((d) => `/settings/${d.name}`);
   const pages = [
     "/",
+    "/pulse",
+    "/categorize",
     "/spending",
     "/accounts",
     "/transactions",

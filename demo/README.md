@@ -2,6 +2,18 @@
 
 A read-only copy of SimpleBudget with fake data, published at `https://<owner>.github.io/<repo>/`.
 
+## What it shows
+The fake data is `pnpm db:seed-fake --setup --scenarios`: ~10k everyday transactions plus showcase scenarios
+(`src/db/seed-scenarios.ts`):
+- **Where it's going** (`/pulse`): the last 30 days split into spending, money sent to family, money moved to your own
+  accounts the bank can't see (a brokerage, a high-yield savings app) and income; how long the cash lasts at this
+  pace; categories above their usual with the merchant behind it; out-of-pattern charges (a huge grocery trip, a
+  first-time furniture store, a burst of rides). Each links to the transactions behind it.
+- **Auto-categorize** (`/categorize`): the vendor map learned from history, two vendors both example models agreed
+  on, and five vendors in "Needs you" with both models' answers. (The demo never calls a model.)
+- **Counts as** (Settings -> Categories): "Transfer" and "Sent to people" are not spending; share purchases in the IRA
+  aren't either.
+
 ## How it works
 GitHub Pages serves only static files, but SimpleBudget needs a server and a database. So `build.mjs`:
 1. seeds a throwaway database with `pnpm db:seed-fake --setup` (~10k fake transactions),
