@@ -19,7 +19,7 @@ First run without data shows the setup wizard (password → SimpleFIN token → 
 | `pnpm test:e2e` | Playwright against a production build (builds are **not** automatic: run `pnpm build` first) |
 | `pnpm db:generate` | new migration from `src/db/schema.ts` changes |
 | `pnpm db:migrate` | apply migrations to `DATABASE_PATH` |
-| `pnpm db:seed-fake [--setup]` | demo data (3 bank accounts, 2 investment accounts with holdings, ~10k transactions) |
+| `pnpm db:seed-fake [--setup] [--scenarios]` | demo data (3 bank accounts, 2 investment accounts with holdings, ~10k transactions); `--scenarios` adds `src/db/seed-scenarios.ts`: one-sided moves to a brokerage and a manual HYSA, money sent to family, IRA share purchases, out-of-pattern charges, and a vendor map with agreed vendors and a review list (the GitHub Pages demo uses it; the e2e datasets don't) |
 
 **Before every commit:** `pnpm lint && pnpm typecheck && pnpm test`. Before finishing a UI change also run the relevant e2e specs.
 

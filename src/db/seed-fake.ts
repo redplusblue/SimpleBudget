@@ -4,12 +4,16 @@
  *
  *   pnpm db:seed-fake            replace previous fake data
  *   pnpm db:seed-fake --setup    also set a dev password ("password1234") and mark setup complete
+ *   pnpm db:seed-fake --scenarios  also add the showcase scenarios (src/db/seed-scenarios.ts): transfers to accounts
+ *                                  the bank can't see, money sent to family, IRA share purchases, out-of-pattern
+ *                                  charges and an auto-categorize vendor map with a review list (used by the demo)
  *
  * Fake accounts have ids starting with "fake-" and no connection, so syncing never touches them.
  */
 import argon2 from "argon2";
 import { eq, like } from "drizzle-orm";
 import { runMigrations } from "./migrate";
+import { seedScenarios } from "./seed-scenarios";
 import { createDb, openSqlite } from "./open";
 import { paletteColor } from "./palette";
 import {
@@ -77,6 +81,7 @@ const cents = (dollars: number) => Math.round(dollars * 100);
 async function main() {
   const file = process.env.DATABASE_PATH ?? "./data/simplebudget.db";
   const withSetup = process.argv.includes("--setup");
+  const withScenarios = process.argv.includes("--scenarios");
   const sqlite = openSqlite(file);
   const db = createDb(sqlite);
   runMigrations(db);
@@ -385,6 +390,13 @@ async function main() {
     ]) {
       db.insert(settings).values({ key, value }).onConflictDoUpdate({ target: settings.key, set: { value } }).run();
     }
+  }
+
+  if (withScenarios) {
+    const s = seedScenarios(db, now);
+    console.log(
+      `Scenarios: ${s.added} transactions, vendor map learned ${s.learned} vendors and filled ${s.filledFromMap} rows, ${s.agreed} agreed, ${s.review} waiting for review.`,
+    );
   }
 
   sqlite.close();

@@ -17,6 +17,7 @@ pnpm dev                          # needs APP_SECRET (>= 32 chars) in the enviro
 pnpm lint && pnpm typecheck && pnpm test   # must pass before every commit (unit tests: Vitest)
 pnpm build && pnpm test:e2e       # Playwright; runs against a PRODUCTION build, so rebuild after changing src/
 pnpm db:seed-fake --setup         # demo database: ~10k fake transactions, password "password1234"
+                                  # add --scenarios for the showcase data (transfers, family, anomalies, vendor map)
 pnpm ai:categorize                # manual, paid: LLM categorizes uncategorized payees (preview first; docs/AI.md)
 pnpm ai:export / pnpm mcp         # free: markdown snapshot for a chat LLM / read-only MCP server
 pnpm db:generate                  # drizzle-kit: new migration after editing src/db/schema.ts

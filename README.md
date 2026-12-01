@@ -116,6 +116,7 @@ pnpm install
 cp .env.example .env.local   # or just: export APP_SECRET=$(openssl rand -hex 32)
 pnpm dev                     # http://localhost:3000
 pnpm db:seed-fake --setup    # a demo database with ~10,000 fake transactions (password: password1234)
+                             # add --scenarios to also see transfers, money sent to family and auto-categorize at work
 
 pnpm lint && pnpm typecheck && pnpm test   # checks and unit tests
 pnpm build && pnpm test:e2e                # Playwright end-to-end tests (needs a production build)
