@@ -10,6 +10,7 @@ import {
   SlidersHorizontal,
   LayoutDashboard,
   TrendingUp,
+  Wand2,
   type LucideIcon,
 } from "lucide-react";
 
@@ -29,6 +30,7 @@ export const NAV_ITEMS: NavItem[] = [
   { href: "/forecast", label: "Forecast", icon: TrendingUp },
   { href: "/goals", label: "Goals", icon: Flag },
   { href: "/year", label: "Year in review", icon: CalendarRange },
+  { href: "/categorize", label: "Auto-categorize", icon: Wand2 },
   { href: "/rules", label: "Rules", icon: SlidersHorizontal },
   { href: "/settings", label: "Settings", icon: Settings },
 ];
@@ -42,7 +44,7 @@ export const MOBILE_TABS: NavItem[] = [
 ];
 
 export const MORE_ITEMS: NavItem[] = NAV_ITEMS.filter((i) =>
-  ["/assistant", "/insights", "/forecast", "/goals", "/year", "/rules", "/settings"].includes(i.href),
+  ["/assistant", "/insights", "/forecast", "/goals", "/year", "/categorize", "/rules", "/settings"].includes(i.href),
 );
 
 export function isActive(pathname: string, href: string): boolean {

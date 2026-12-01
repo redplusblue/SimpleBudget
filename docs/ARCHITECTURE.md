@@ -45,7 +45,7 @@ Server-rendered first paint: `(app)/page.tsx`, `spending/page.tsx` and `transact
 and pass it to the client component as `initialData`; the client takes over once it is stale. Below-the-fold cards use `LazyMount`
 (renders children only near the viewport) and chart code loads through `next/dynamic`.
 
-## Data model (`src/db/schema.ts`, migrations `drizzle/0000-0006`)
+## Data model (`src/db/schema.ts`, migrations in `drizzle/`)
 | Table | Purpose / notes |
 | --- | --- |
 | `settings` | key/value. Keys: `password_hash`, `setup_complete`, `access_url:<connId>` (encrypted), sync schedule, `ai:*` (key encrypted), `notify:*` (url/token encrypted), `fx:rates` (JSON) |
@@ -68,6 +68,7 @@ and pass it to the client component as `initialData`; the client takes over once
 | `ai_runs` | one row per model request: feature, model, trigger, tokens, cost (micro-USD), status |
 | `holdings` | positions in investment accounts (from SimpleFIN, replaced per sync) |
 | `goals` | savings goals tracked against one account |
+| `vendor_map` | the vendor lookup table for auto-categorize: key (`expense:`/`income:` + payee key without reference codes), category, status `mapped`/`review`/`skipped`, source `history`/`consensus`/`owner`, the models' answers |
 
 Migrations are SQL files; `runMigrations` applies them on first `getDb()`. **Never edit an applied migration**, add a new one.
 
@@ -84,7 +85,7 @@ Migrations are SQL files; `runMigrations` applies them on first `getDb()`. **Nev
 ### Sync (`src/lib/simplefin/`)
 `sync.ts` is the engine: plans windows (≤ 60 days each, newest first; first run backfills, later runs cover the last 14 days), takes a DB-backed lock, fetches via `client.ts`
 (retries on 5xx/network only), parses (`parse.ts`, `schemas.ts` are loose about unknown fields), upserts accounts/transactions/holdings/balance snapshots, reconciles pending,
-pairs transfers, applies rules to new rows, then calls `notifyAfterSync`. `limits.ts` enforces the SimpleFIN budget (20 requests/day, 15-minute manual cooldown). `scheduler.ts` runs it with node-cron (started from `instrumentation.ts`). Manual accounts are never touched (sync only handles accounts the bank returns).
+applies rules then the vendor map to new rows, pairs transfers, then calls `notifyAfterSync`. `limits.ts` enforces the SimpleFIN budget (20 requests/day, 15-minute manual cooldown). `scheduler.ts` runs it with node-cron (started from `instrumentation.ts`). Manual accounts are never touched (sync only handles accounts the bank returns).
 
 ### Finance (`src/lib/finance/`)
 `spending.ts` (dashboard month numbers, category breakdown) and `spending-report.ts` (the Spending page; one pass over a year of expense rows) are the two aggregators; `networth.ts`, `accounts-overview.ts`, `recurring.ts` (subscription/bill detection: ≥3 charges, cadence weekly/biweekly/monthly/yearly, amounts ±10%), `forecast.ts`, `targets.ts`, `goals.ts`, `year.ts`, `reconcile.ts`, `manual.ts`, `splits.ts`, `holdings.ts`, `currency.ts`. Types shared with the browser live in `*-types.ts` (client-safe).

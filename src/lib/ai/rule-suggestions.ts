@@ -1,5 +1,6 @@
 import type { DbLike } from "@/db/open";
-import { aiProposals } from "@/db/schema";
+import { aiProposals, vendorMap } from "@/db/schema";
+import { vendorKey } from "@/lib/finance/vendor-map";
 import {
   CONFIDENCES,
   buildBatchPrompt,
@@ -52,8 +53,17 @@ function eligibleGroups(db: DbLike): PayeeGroup[] {
     groups.map((g) => `category:${g.key}`),
   );
   const rules = listRules(db).filter((r) => r.enabled);
+  // Vendors the auto-categorize lookup table already knows (filed, waiting for you, or skipped) aren't asked twice.
+  const known = new Set(
+    db
+      .select({ key: vendorMap.key })
+      .from(vendorMap)
+      .all()
+      .map((v) => v.key),
+  );
   return groups.filter((g) => {
     if (asked.has(`category:${g.key}`)) return false;
+    if (known.has(vendorKey(g.direction, g.payee))) return false;
     if (rules.length === 0) return true;
     const [one] = loadTargets(db, [g.ids[0]]);
     // A rule would already set a category: the owner only needs to apply their rules.

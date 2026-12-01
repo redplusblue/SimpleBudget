@@ -2,7 +2,17 @@ import { z } from "zod";
 
 // Client-safe: the settings UI imports these types and constants.
 
-export const AI_FEATURES = ["rules", "chat", "insights", "trace", "automations", "search", "web", "history"] as const;
+export const AI_FEATURES = [
+  "rules",
+  "chat",
+  "insights",
+  "trace",
+  "automations",
+  "search",
+  "web",
+  "history",
+  "categorize",
+] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 
 export const FEATURE_LABELS: Record<AiFeature, string> = {
@@ -14,6 +24,7 @@ export const FEATURE_LABELS: Record<AiFeature, string> = {
   search: "Plain-English search",
   web: "Web research",
   history: "Read a pasted statement (import)",
+  categorize: "Auto-categorize (first of the two models)",
 };
 
 export interface ModelEntry {

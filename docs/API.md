@@ -24,9 +24,13 @@ Handlers are thin: logic and zod validation are in `src/lib/...`; read the match
 | POST | `/api/auth/login` | `{ password }` → sets the session cookie. Rate limited. **Public.** |
 | POST | `/api/auth/logout` | Clears the session cookie. |
 | GET | `/api/categories` | All categories (archived ones flagged), for pickers and for naming the category a row is filed under. |
-| POST | `/api/categories` | `{ name, color, icon?, groupName?, isIncome? }` creates a category (names are unique, case-insensitive). |
+| POST | `/api/categories` | `{ name, color, icon?, groupName?, isIncome?, flow? }` (`flow`: `transfer` / `sent` / null, see "Counts as") creates a category (names are unique, case-insensitive). |
 | DELETE | `/api/categories/[id]` | Delete; its transactions become uncategorized and rules stop referencing it. |
-| PATCH | `/api/categories/[id]` | Rename, recolor, set icon/group, mark income, archive/restore. |
+| PATCH | `/api/categories/[id]` | Rename, recolor, set icon/group, mark income, set `flow`, archive/restore. |
+| GET | `/api/categorize` | Auto-categorize page: settings, last run, vendors waiting for a model, the review list and the vendor map. |
+| PUT | `/api/categorize/settings` | `{ schedule?: "weekly"\|"manual", modelA?, modelB?, maxVendorsPerRun? }`; both models must be in the model list and different. |
+| POST | `/api/categorize/run` | Runs auto-categorize now (two models, budget-checked). 409 with `needs_models` / `disabled` / `budget` / `busy`. Returns the run summary. |
+| POST | `/api/categorize/vendors` | `{ action: "set", key, categoryId }` files a vendor (fills its uncategorized rows), `{ action: "skip" \| "forget", key }`. |
 | POST | `/api/categories/[id]/merge` | Moves all of this category's transactions into another category and deletes this one. |
 | GET | `/api/categories/admin` | Categories with how many transactions use each, for the settings page. |
 | PUT | `/api/categories/order` | `{ ids }` saves the display order (tolerates stale lists). |

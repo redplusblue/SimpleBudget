@@ -24,6 +24,7 @@ import {
 import { notifyAfterSync } from "@/lib/notify/events";
 import { parseAccount, type ParsedAccount, type ParsedHolding } from "./parse";
 import { applyRulesToNew } from "@/lib/rules/store";
+import { applyVendorMap } from "@/lib/finance/vendor-map";
 import { reconcilePending } from "./pending";
 import type { SfAccountSet } from "./schemas";
 
@@ -394,8 +395,10 @@ function applyResponse(
     if (response.errors.length === 0) reconcilePending(db, acct.id, seen, window, now, now);
 
     // Rules fill in categories, tags, payees and flags for the new rows (never overwriting edits, including
-    // ones just carried over from a vanished pending row), then transfer detection looks at the result.
+    // ones just carried over from a vanished pending row), then the vendor map, then transfer detection.
     applyRulesToNew(db, detect);
+    // Then the vendor lookup table fills what the rules left empty (free: no model).
+    applyVendorMap(db, detect);
     detectTransfers(db, detect);
     stats.newIds.push(...detect);
   }

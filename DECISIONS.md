@@ -268,3 +268,13 @@
 - **"Moved out"** (`movedOutCondition`) = unpaired transfer rows or transfer-category rows outside investment accounts: money leaving the accounts the app can see for your own accounts elsewhere. Paired transfers (card payments, checking to a linked savings) stay inside and are not counted.
 - **Known limit:** a *split part* filed under an income/transfer/sent category still counts toward the parent's spending total (same as before for income parts).
 - Large-transaction alerts skip transfer-category rows; money sent to people still alerts.
+
+## Auto-categorize: a vendor map plus two models that must agree
+
+- **The owner doesn't want to approve every suggestion.** Rule suggestions (accept/dismiss each) stay, but the main path is now automatic: a vendor both models file the same way, with neither guessing ("low"), is applied without asking. Disagreement is the signal that a human is needed, and only those reach the "Needs you" list.
+- **Two models from different vendors** (for example two cheap "flash" models from different providers) so their mistakes are less correlated. Agreement on a wrong answer is still possible; everything applied is visible in the vendor map with its source and can be changed, and a change fills future rows.
+- **A lookup table, not more rules.** The map is keyed by vendor and is cheap to read on every sync; rules stay the owner's own, more expressive tool and always run first. The map only fills empty categories, never overwrites, never touches splits, transfers or excluded rows.
+- **The key drops reference codes** (tokens of 6+ characters mixing 2+ digits and 2+ letters, or 3+ digits) so per-payment codes in Zelle/ACH payees don't make every payment a new vendor.
+- **Learning from history** (80% of a vendor's categorized rows in one category) makes the owner's past work the first answer and the models' examples; a vendor the owner set on the map itself is never relearned over.
+- **Weekly, not after every sync** (owner's choice): new rows of known vendors are filled at sync for free; only unknown vendors wait for the weekly model run.
+- **"Is this mine?" without sending account names:** the server compares payees with the first word of the owner's institution names and manual account names and only tells the model "name matches one of the person's own banks".

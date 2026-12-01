@@ -68,6 +68,16 @@ The recommended way to let AI categorize: it proposes **rules**, never categorie
 - **Tag rules** (off by default, same card): existing tags only, for merchants seen at least twice in the last 180 days; rules are named `AI tag · <Tag>`. They run after categories and share the per-run cap and budget.
 `pnpm ai:categorize` remains for one-off bulk work.
 
+## Auto-categorize (two models must agree)
+The **Auto-categorize** page (`/categorize`) is the hands-off way to get categories. Three layers, cheapest first:
+1. **Your rules** (at every sync).
+2. **The vendor map** (`vendor_map`, free): a lookup table of vendors -> category. It learns from every vendor whose categorized rows sit at least 80% in one category, and fills uncategorized rows of known vendors at every sync and at the start of each run. Vendor keys ignore reference codes, so "Zelle to Mom JPM42xq…" and "…JPM42mw…" are one vendor. You can change or forget any entry: changing one moves that vendor's transactions out of its old category into the new one (rows you filed elsewhere stay), and a vendor you set yourself is never relearned over.
+3. **Two models** (Settings on the page: first and second model, from your model list, must differ): every vendor still unknown goes to both in the same batch (40 per request). The prompt lists the categories with their meaning (`[transfer]`, `[sent to people]`, `[income]`), up to three **similar vendors you already filed** ("similar: "Brokerly" -> Transfer"), and a hint when the payee is named after one of your own banks (computed on the server; account names are never sent). If both pick the same category and neither says "low" confidence, the vendor goes into the map and its rows are filled. Otherwise it lands in **Needs you** with both answers as one-tap buttons, any other category, or Skip.
+- **When:** weekly by default (a daily 04:30 check runs it once 7 days have passed), or "Only when I press Run now". A background run with vendors to check sends one alert if alerts are on.
+- **Cost:** both models' requests are recorded as feature `categorize` in the usage card; the run stops at the monthly budget. A batch one model fails on writes nothing and is retried next run.
+- **What is sent:** the same as rule suggestions: cleaned vendor name, one raw bank description, direction, typical amount, count, your category names, and names of similar vendors you filed.
+- Rule suggestions skip vendors the map already knows, so you are never asked twice.
+
 ## Assistant
 The **Assistant** page (`/assistant`, three tabs) is the main AI surface. Nothing in it runs until you press a button.
 - **Insights:** *Generate* writes 3-5 short cards. Code computes **facts** (the existing insights, merchant growth, subscriptions total, bills due in 7 days, savings rate, targets over, goals, rules coverage, manual accounts not updated); the model only picks and phrases them. A card citing no valid fact is dropped, and each card's link comes from the cited fact, never from model output. With no facts there is no model call.
@@ -136,7 +146,8 @@ On Transactions, when AI is on, the sparkles toggle next to the search box lets 
 | `src/lib/llm/context.ts` | the allow-listed data the model may see |
 | `src/lib/llm/tools.ts` | the tools |
 | `src/lib/llm/analysis.ts` | the compact reports the tools, MCP server and export share |
-| `src/lib/llm/categorize.ts`, `src/db/ai-categorize.ts` | the bulk categorize job |
+| `src/lib/llm/categorize.ts`, `src/db/ai-categorize.ts` | the bulk categorize job (CLI) |
+| `src/lib/finance/vendor-map.ts`, `src/lib/ai/auto-categorize*.ts`, `src/lib/ai/vendor-review.ts` | vendor map, the two-model job, its runner/scheduler and settings, the review list |
 | `src/lib/llm/export.ts`, `src/db/ai-export.ts` | the markdown snapshot |
 | `src/lib/mcp/server.ts`, `src/db/mcp-server.ts` | the MCP server |
 | `src/lib/llm/narrative.ts` | prompts, summary cache (stale after a later sync), question answering |

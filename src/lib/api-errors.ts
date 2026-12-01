@@ -18,6 +18,7 @@ import { TargetError } from "@/lib/finance/targets";
 import { TaxonomyError } from "@/lib/finance/taxonomy-admin";
 import { UpdateError } from "@/lib/finance/transactions-update";
 import { RuleError } from "@/lib/rules/store";
+import { VendorError } from "@/lib/ai/vendor-review";
 
 const STATUS = { not_found: 404, invalid: 400, conflict: 409 } as const;
 
@@ -50,7 +51,8 @@ export function errorResponse(e: unknown): NextResponse {
     e instanceof TaxonomyError ||
     e instanceof TargetError ||
     e instanceof RuleError ||
-    e instanceof UpdateError
+    e instanceof UpdateError ||
+    e instanceof VendorError
   ) {
     return NextResponse.json({ error: e.code, message: e.message }, { status: STATUS[e.code] });
   }

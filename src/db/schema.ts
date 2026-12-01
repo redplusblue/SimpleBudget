@@ -430,3 +430,32 @@ export const automationRuns = sqliteTable(
   },
   (t) => [index("automation_runs_auto_idx").on(t.automationId, t.startedAt)],
 );
+
+export const VENDOR_STATUSES = ["mapped", "review", "skipped"] as const;
+export type VendorStatus = (typeof VENDOR_STATUSES)[number];
+export const VENDOR_SOURCES = ["history", "consensus", "owner"] as const;
+export type VendorSource = (typeof VENDOR_SOURCES)[number];
+
+/**
+ * The vendor lookup table: one row per vendor (`expense:`/`income:` + a key that ignores reference codes). `mapped`
+ * rows fill uncategorized transactions for free (after rules, at every sync); `review` rows wait for the owner because
+ * the two models disagreed; `skipped` rows are left alone. See `src/lib/finance/vendor-map.ts`.
+ */
+export const vendorMap = sqliteTable(
+  "vendor_map",
+  {
+    key: text("key").primaryKey(),
+    name: text("name").notNull(),
+    direction: text("direction", { enum: ["expense", "income"] }).notNull(),
+    categoryId: integer("category_id").references(() => categories.id, { onDelete: "cascade" }),
+    status: text("status", { enum: VENDOR_STATUSES }).notNull(),
+    /** Who decided: learned from rows you categorized, two models agreeing, or you. NULL while waiting for review. */
+    source: text("source", { enum: VENDOR_SOURCES }),
+    /** The models' answers (`[{ model, category, confidence }]`), kept to show in the review list. */
+    answersJson: text("answers_json"),
+    /** One raw bank description, for the owner's eyes. */
+    sample: text("sample"),
+    updatedAt: integer("updated_at").notNull().default(nowSeconds),
+  },
+  (t) => [index("vendor_map_status_idx").on(t.status)],
+);
