@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { paletteColor } from "./palette";
 import type { Db } from "./open";
-import { categories, settings } from "./schema";
+import { categories, settings, type CategoryFlow } from "./schema";
 
 const SEEDED_KEY = "categories_seeded";
 
@@ -10,6 +10,7 @@ export const DEFAULT_CATEGORIES: ReadonlyArray<{
   groupName: string | null;
   icon: string;
   isIncome?: boolean;
+  flow?: CategoryFlow;
 }> = [
   { name: "Groceries", groupName: "Food", icon: "shopping-basket" },
   { name: "Dining", groupName: "Food", icon: "utensils" },
@@ -22,7 +23,8 @@ export const DEFAULT_CATEGORIES: ReadonlyArray<{
   { name: "Travel", groupName: "Lifestyle", icon: "plane" },
   { name: "Entertainment", groupName: "Lifestyle", icon: "clapperboard" },
   { name: "Income", groupName: null, icon: "banknote", isIncome: true },
-  { name: "Transfer", groupName: null, icon: "arrow-left-right" },
+  { name: "Transfer", groupName: null, icon: "arrow-left-right", flow: "transfer" },
+  { name: "Sent to people", groupName: null, icon: "gift", flow: "sent" },
   { name: "Fees", groupName: null, icon: "landmark" },
   { name: "Gifts", groupName: "Lifestyle", icon: "gift" },
   { name: "Other", groupName: null, icon: "ellipsis" },
@@ -44,6 +46,7 @@ export function seedDefaultCategories(db: Db): boolean {
           icon: c.icon,
           color: paletteColor(i),
           isIncome: c.isIncome ?? false,
+          flow: c.flow ?? null,
           sortOrder: i,
         })
         .run();

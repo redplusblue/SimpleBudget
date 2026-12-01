@@ -24,7 +24,7 @@ pnpm db:generate                  # drizzle-kit: new migration after editing src
 
 ## Rules that matter (the non-obvious ones)
 - **Money is integer cents.** Format only through `<Money>` (`src/components/money.tsx`) or `formatCents` (`src/lib/finance/cents.ts`). SimpleFIN sign convention: negative = money out (credit cards have negative balances).
-- **Spending/income definitions live in one place:** `expenseCondition`, `incomeCondition`, `effectiveDateSql` in `src/lib/finance/sql.ts`. Never re-derive them. Transfers and excluded rows never count.
+- **Spending/income definitions live in one place:** `expenseCondition`, `incomeCondition`, `sentCondition`, `movedOutCondition`, `effectiveDateSql` in `src/lib/finance/sql.ts`. Never re-derive them. Transfers, excluded rows, categories that count as transfers or money sent to people (`categories.flow`) and investment-account activity never count as spending.
 - **A split transaction has no category of its own**; its parts (`transaction_splits`) carry them. Anything that groups by category must count the parts (`src/lib/finance/split-lines.ts`, `noSplitsSql`).
 - **`transactions.merchant_key` is maintained by SQLite triggers** that call a custom `payee_key()` function registered in `openSqlite()`. Any new connection that writes `transactions` must come from `openSqlite()` (the bare `sqlite3` CLI cannot).
 - **Time zones:** the server `TZ` decides which local day/month a transaction belongs to. Use the helpers in `src/lib/finance/dates.ts`; pending rows use `transacted_at ?? imported_at`.

@@ -33,6 +33,7 @@ export function listCategoriesAdmin(db: DbLike): CategoryAdminRow[] {
       color: categories.color,
       icon: categories.icon,
       isIncome: categories.isIncome,
+      flow: categories.flow,
       sortOrder: categories.sortOrder,
       isArchived: categories.isArchived,
       txnCount: count(transactions.id),

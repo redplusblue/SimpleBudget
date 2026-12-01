@@ -54,7 +54,7 @@ and pass it to the client component as `initialData`; the client takes over once
 | `balance_snapshots` | one row per account per local day; the net-worth history |
 | `transactions` | imported + overlay (`category_id`, `notes`, `payee_override`, `is_transfer`, `transfer_pair_id`, `is_excluded`, `is_reviewed`), `source` = `simplefin`/`import`/`manual`, `merchant_key` (trigger-maintained) |
 | `transaction_splits` | parts of a split transaction (`category_id`, `amount_cents`, `notes`); sums to the parent; dropped automatically if the parent amount changes |
-| `categories`, `tags`, `transaction_tags` | taxonomy (`categories.is_income`, `is_archived`, `sort_order`) |
+| `categories`, `tags`, `transaction_tags` | taxonomy (`categories.is_income`, `flow` = `transfer`/`sent`/NULL, `is_archived`, `sort_order`) |
 | `rules` | categorization rules (conditions/actions as JSON, priority order) |
 | `budgets` | spending **targets** (per category or tag; recurring or one month); DB triggers/indexes enforce one subject and uniqueness |
 | `sync_runs` | history of syncs (status, requests used, errors); also the SimpleFIN daily request budget |
@@ -73,7 +73,7 @@ Migrations are SQL files; `runMigrations` applies them on first `getDb()`. **Nev
 
 ## Invariants (break these and numbers go wrong)
 1. **Cents everywhere.** Parsing is string-based (`parseCents`); no floats touch amounts. Display only via `formatCents`/`<Money>`.
-2. **Sign:** negative = outflow. Expenses are `amount < 0`, not transfer, not excluded, and not in an income category (`expenseCondition`). Income is `amount > 0`, not transfer, not excluded (`incomeCondition`). Credit-card payments are transfers (paired in `transfers.ts`), so a purchase counts once.
+2. **Sign:** negative = outflow. Expenses are `amount < 0`, not transfer, not excluded, not in an income category or a category whose `flow` is `transfer`/`sent`, and not in an investment account (`expenseCondition`). Income is `amount > 0`, not transfer, not excluded, no category flow, not in an investment account (`incomeCondition`). `sentCondition` (money sent to people) and `movedOutCondition` (unpaired moves to your own accounts elsewhere) are the other two buckets. Credit-card payments are transfers (paired in `transfers.ts`), so a purchase counts once.
 3. **Effective date:** `posted` for posted rows, `transacted_at ?? imported_at` for pending (`effectiveDateSql`). Local day/month use the server `TZ` (`dates.ts`).
 4. **Splits:** parent `category_id` is NULL when split; category aggregates use `splitExpenseLines`/`splitSpendByCategory` for split parents and `noSplitsSql` for the rest. Choosing a single category clears a split; rules never overwrite one.
 5. **merchant_key** = normalized payee (`payee.ts`), maintained by triggers calling `payee_key()`; use it to group/filter merchants.

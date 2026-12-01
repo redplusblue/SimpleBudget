@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { transactionTags, transactions } from "@/db/schema";
+import { DEFAULT_CATEGORIES } from "@/db/seed";
 import { findOrCreateTag, listCategories, listTags } from "@/lib/finance/taxonomy";
 import { bulkUpdateTransactions, UpdateError, updateTransaction } from "@/lib/finance/transactions-update";
 import { addAccount, addTag, addTxn, categoryId, freshDb } from "../helpers/db";
@@ -135,7 +136,7 @@ describe("taxonomy", () => {
   it("lists non-archived categories in order", () => {
     const db = freshDb();
     const cats = listCategories(db);
-    expect(cats).toHaveLength(15);
+    expect(cats).toHaveLength(DEFAULT_CATEGORIES.length);
     expect(cats[0].name).toBe("Groceries");
     expect(cats.find((c) => c.name === "Income")?.isIncome).toBe(true);
   });

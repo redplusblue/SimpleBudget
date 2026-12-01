@@ -1,6 +1,7 @@
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { budgets, categories, tags, transactionTags, transactions } from "@/db/schema";
+import { DEFAULT_CATEGORIES } from "@/db/seed";
 import { listCategories } from "@/lib/finance/taxonomy";
 import {
   createCategory,
@@ -24,10 +25,16 @@ describe("categories", () => {
   it("creates at the end, with transaction counts and normalized fields", () => {
     const db = freshDb();
     const c = createCategory(db, { name: "  Pets ", color: "#10B981", groupName: "  ", isIncome: false });
-    expect(c).toMatchObject({ name: "Pets", groupName: null, icon: null, txnCount: 0, sortOrder: 15 });
+    expect(c).toMatchObject({
+      name: "Pets",
+      groupName: null,
+      icon: null,
+      txnCount: 0,
+      sortOrder: DEFAULT_CATEGORIES.length,
+    });
     const rows = listCategoriesAdmin(db);
-    expect(rows).toHaveLength(16);
-    expect(rows[15].id).toBe(c.id);
+    expect(rows).toHaveLength(DEFAULT_CATEGORIES.length + 1);
+    expect(rows[DEFAULT_CATEGORIES.length].id).toBe(c.id);
   });
 
   it("counts transactions per category", () => {

@@ -6,10 +6,17 @@ import { CATEGORY_ICONS, CategoryBadge } from "@/components/category-icon";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Switch } from "@/components/ui/switch";
 import { CHART_PALETTE } from "@/db/palette";
 import { CATEGORY_ICON_NAMES, type CategoryIconName } from "@/lib/finance/category-icons";
-import type { CategoryAdminRow } from "@/lib/finance/taxonomy-schemas";
+import {
+  COUNTS_AS,
+  COUNTS_AS_LABELS,
+  countsAs as countsAsOf,
+  fromCountsAs,
+  type CategoryAdminRow,
+  type CategoryFlowValue,
+  type CountsAs,
+} from "@/lib/finance/taxonomy-schemas";
 import { cn } from "@/lib/utils";
 
 export interface CategoryFormValues {
@@ -18,9 +25,10 @@ export interface CategoryFormValues {
   color: string;
   icon: CategoryIconName | null;
   isIncome: boolean;
+  flow: CategoryFlowValue | null;
 }
 
-/** Create / edit form for a category: name, group, color from the palette, icon, and whether it counts as income. */
+/** Create / edit form for a category: name, group, color from the palette, icon, and how its money counts. */
 export function CategoryForm({
   initial,
   groups,
@@ -40,14 +48,14 @@ export function CategoryForm({
   const [groupName, setGroupName] = useState(initial?.groupName ?? "");
   const [color, setColor] = useState(initial?.color ?? CHART_PALETTE[0]);
   const [icon, setIcon] = useState<CategoryIconName | null>((initial?.icon as CategoryIconName | null) ?? null);
-  const [isIncome, setIsIncome] = useState(initial?.isIncome ?? false);
+  const [counts, setCounts] = useState<CountsAs>(initial ? countsAsOf(initial) : "spending");
 
   return (
     <form
       className="space-y-4"
       onSubmit={(e) => {
         e.preventDefault();
-        onSubmit({ name, groupName: groupName.trim() || null, color, icon, isIncome });
+        onSubmit({ name, groupName: groupName.trim() || null, color, icon, ...fromCountsAs(counts) });
       }}
     >
       <div className="flex items-center gap-3">
@@ -130,15 +138,27 @@ export function CategoryForm({
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-4 rounded-xl border border-border p-3">
-        <Label htmlFor="cat-income" className="flex-col items-start gap-0.5 text-sm font-medium">
-          Income category
-          <span className="text-xs font-normal text-muted-foreground">
-            Money filed here counts as income, not spending.
-          </span>
-        </Label>
-        <Switch id="cat-income" checked={isIncome} onCheckedChange={setIsIncome} />
-      </div>
+      <fieldset className="space-y-2">
+        <legend className="mb-2 text-sm font-medium">Counts as</legend>
+        <div role="radiogroup" aria-label="Counts as" className="grid gap-2 sm:grid-cols-2">
+          {COUNTS_AS.map((v) => (
+            <button
+              key={v}
+              type="button"
+              role="radio"
+              aria-checked={counts === v}
+              onClick={() => setCounts(v)}
+              className={cn(
+                "rounded-xl border p-3 text-left transition-colors focus-visible:ring-2 focus-visible:ring-ring/60 focus-visible:outline-none",
+                counts === v ? "border-primary bg-primary/10" : "border-border hover:bg-surface-2",
+              )}
+            >
+              <span className="block text-sm font-medium">{COUNTS_AS_LABELS[v].label}</span>
+              <span className="block text-xs text-muted-foreground">{COUNTS_AS_LABELS[v].hint}</span>
+            </button>
+          ))}
+        </div>
+      </fieldset>
 
       {error && (
         <p role="alert" className="text-sm text-negative">

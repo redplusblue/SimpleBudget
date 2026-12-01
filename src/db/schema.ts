@@ -61,6 +61,9 @@ export const balanceSnapshots = sqliteTable(
   (t) => [primaryKey({ columns: [t.accountId, t.date] })],
 );
 
+export const CATEGORY_FLOWS = ["transfer", "sent"] as const;
+export type CategoryFlow = (typeof CATEGORY_FLOWS)[number];
+
 export const categories = sqliteTable("categories", {
   id: integer("id").primaryKey({ autoIncrement: true }),
   name: text("name").notNull(),
@@ -70,6 +73,11 @@ export const categories = sqliteTable("categories", {
   isIncome: integer("is_income", { mode: "boolean" }).notNull().default(false),
   sortOrder: integer("sort_order").notNull().default(0),
   isArchived: integer("is_archived", { mode: "boolean" }).notNull().default(false),
+  /**
+   * How money filed here counts, beyond income/spending: `transfer` = moving the owner's own money (never spending or
+   * income), `sent` = money sent to people (not spending, shown on its own, still leaves the cash for runway).
+   */
+  flow: text("flow", { enum: CATEGORY_FLOWS }),
 });
 
 export const tags = sqliteTable(

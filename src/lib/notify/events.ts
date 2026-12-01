@@ -63,6 +63,8 @@ export function buildSyncNotifications(
           inArray(transactions.id, outcome.newIds),
           eq(transactions.isTransfer, false),
           eq(transactions.isExcluded, false),
+          // Moving your own money (a category that counts as a transfer) isn't news; money sent to people still is.
+          sql`coalesce((select cat.flow from categories cat where cat.id = ${transactions.categoryId}), '') <> 'transfer'`,
           sql`abs(${transactions.amountCents}) >= ${cfg.largeCents}`,
           // Deposits (a paycheck, say) are routine for many people: they can be left out of the alerts.
           ...(cfg.largeDeposits ? [] : [sql`${transactions.amountCents} < 0`]),

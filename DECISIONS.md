@@ -258,3 +258,13 @@
 - **Off by default**, switched on in Settings -> Currency. The choice is stored in `settings` (`display:currency_enabled`, `display:currency`), so it is the same on every device. Only currencies with a stored rate can be chosen; with no usable rate the app falls back to dollars.
 - The per-account manual rates (Phase 12) are separate and still apply to net worth; market rates do not feed them.
 
+
+## What counts as spending (categories that are transfers or money sent to people)
+
+- **A category can say how its money counts** (`categories.flow`): `transfer` (moving your own money: never spending or income) or `sent` (money sent to people: not spending, shown on its own, still leaves your cash). The category form shows one "Counts as" choice (Spending / Income / Transfer / Sent to people). Before this, only the per-row `is_transfer` flag excluded a transfer, so the default "Transfer" category (and everything an import filed there) counted as spending; on the owner's data that was most of the "spending" total.
+- **Why a category and not more pairing heuristics:** half of these moves go to accounts SimpleFIN never sees (manual HYSAs, a brokerage), so there is no second row to pair. Filing them under a transfer category is something rules, the vendor map and the auto-categorizer can all do with the machinery they already have.
+- **Migration 0014** gives a category named Transfer/Transfers the `transfer` meaning and adds "Sent to people" to existing installs (fresh installs get it from the seed).
+- **Investment accounts don't produce spending or income.** Buying shares, sales, dividends and interest move value inside net worth; counting a share purchase in an IRA as spending was wrong. Their balances still count for net worth.
+- **"Moved out"** (`movedOutCondition`) = unpaired transfer rows or transfer-category rows outside investment accounts: money leaving the accounts the app can see for your own accounts elsewhere. Paired transfers (card payments, checking to a linked savings) stay inside and are not counted.
+- **Known limit:** a *split part* filed under an income/transfer/sent category still counts toward the parent's spending total (same as before for income parts).
+- Large-transaction alerts skip transfer-category rows; money sent to people still alerts.
